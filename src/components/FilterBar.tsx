@@ -104,7 +104,7 @@ export function FilterBar(): JSX.Element {
 	);
 
 	return (
-		<div className="flex flex-none flex-col border-b border-border bg-surface px-4 py-2">
+		<div className="relative z-10 flex flex-none flex-col border-b border-border bg-surface px-4 py-2">
 			{/* 窄屏收纳头：筛选按钮 + 未读徽标（桌面隐藏） */}
 			<div className="flex items-center gap-2 sm:hidden">
 				<button

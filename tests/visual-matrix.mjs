@@ -85,15 +85,28 @@ try {
               assert.ok(await page.locator(".juya-feed").isVisible(), `${style}-${scheme} list has a visible feed anchor`);
               assert.ok(await page.locator(".juya-feed-item").first().isVisible(), `${style}-${scheme} list has a visible issue anchor`);
               assert.ok((await page.locator(".juya-feed-item").first().innerText()).trim().length > 0, `${style}-${scheme} list issue anchor has content`);
+              const filterBar = page.locator("div.flex-none.border-b.bg-surface").filter({ has: page.locator(".filter-collapse") });
+              assert.ok(await filterBar.isVisible(), `${variant} has a visible filter bar`);
+              const barBox = await filterBar.boundingBox();
+              if (await page.locator(".juya-scene").isVisible()) {
+                // Sample the bar's top padding to avoid text antialiasing changes when compositing the scene.
+                const clip = { x: Math.ceil(barBox.x) + 4, y: Math.ceil(barBox.y) + 2, width: Math.floor(barBox.width) - 8, height: 4 };
+                const painted = await page.screenshot({ clip, animations: "disabled" });
+                const unobscured = await page.screenshot({ clip, animations: "disabled", style: ".juya-scene { visibility: hidden !important; }" });
+                assert.ok(painted.equals(unobscured), `${variant} backdrop must not paint over the filter bar at ${viewport.width}px`);
+              }
+              const barBottom = barBox.y + barBox.height;
+              const feedTop = await page.locator(".juya-root").evaluate(node => node.getBoundingClientRect().top);
+              assert.ok(Math.abs(feedTop - barBottom) < 0.5, `${variant} feed background begins at the filter bar (gap: ${feedTop - barBottom}px)`);
             } else if (!historicalComparison) {
               assert.ok(await page.locator(".juya-issue").isVisible(), `${style}-${scheme} detail has a visible issue anchor`);
               assert.ok((await page.locator(".juya-masthead h1").first().innerText()).trim().length > 0, `${style}-${scheme} detail masthead has a title`);
               assert.ok(await page.locator(".juya-entry h3 a[href^='https://']").count() > 0, `${style}-${scheme} detail preserves an outbound source link`);
             }
-            const imageState = await page.locator("[data-juya-variant] img").evaluateAll(images => images.map(img => ({src:img.currentSrc || img.src, complete:img.complete, naturalWidth:img.naturalWidth, naturalHeight:img.naturalHeight})));
             if (!historicalComparison) {
-              assert.ok(imageState.length > 0, `${style}-${scheme} ${view} renders image anchors`);
-              assert.ok(imageState.some(image => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0), `${style}-${scheme} ${view} decodes at least one image: ${JSON.stringify(imageState)}`);
+              const imageSelector = "[data-juya-variant] img";
+              assert.ok(await page.locator(imageSelector).count() > 0, `${style}-${scheme} ${view} renders image anchors`);
+              await page.waitForFunction(selector => [...document.querySelectorAll(selector)].some(image => image.complete && image.naturalWidth > 0), imageSelector);
             }
             let headingContrast = null;
             if (style === "synthwave" || (style === "y2k" && scheme === "dark")) {
