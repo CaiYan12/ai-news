@@ -20,6 +20,7 @@ export default function App(): JSX.Element {
 	const ready = useAppStore((s) => s.ready);
 	const init = useAppStore((s) => s.init);
 	const route = useAppStore((s) => s.route);
+	const readingEntryId = useAppStore((s) => s.readingEntryId);
 	const articles = useAppStore((s) => s.articles);
 	const refreshing = useAppStore((s) => s.refreshing);
 	const back = useAppStore((s) => s.back);
@@ -29,7 +30,7 @@ export default function App(): JSX.Element {
 	}, [init]);
 
 	// 就绪后接管正文滚动：应用内打开的一期从顶部读起，浏览器后退回到离开时的位置
-	useReadingPosition(ready ? route : null);
+	useReadingPosition(readingEntryId);
 
 	if (!ready) {
 		return (
@@ -52,7 +53,7 @@ export default function App(): JSX.Element {
 					<Footer />
 					<BackToTop />
 					<ZoomWidget />
-					<IssueWidget label="期号日历">
+					<IssueWidget label="期号日历" readingGuid={article.guid}>
 						<IssueCalendar article={article} />
 					</IssueWidget>
 					<SettingsDrawer />

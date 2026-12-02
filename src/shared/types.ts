@@ -87,6 +87,9 @@ export interface ThemeTokens {
 		accent: string;
 		accentHover: string;
 		onAccent: string;
+		calendarToday: string;
+		calendarTodayUnavailable: string;
+		calendarTodayText: string;
 		chip: string;
 		chipText: string;
 		read: string;

@@ -21,8 +21,12 @@ const server = createServer(async (req, res) => {
   const relative = pathname === "/ai-news/" ? "index.html" : pathname.replace(/^\/ai-news\//, "");
   const file = resolve(root, relative || "index.html");
   if (!file.startsWith(root + sep)) return res.writeHead(404).end();
-  try { res.writeHead(200, { "content-type": mime[extname(file)] || "application/octet-stream" }).end(await readFile(file)); }
-  catch { res.writeHead(404).end(); }
+  try {
+    const body = await readFile(file);
+    res.writeHead(200, { "content-type": mime[extname(file)] || "application/octet-stream" }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
 });
 await new Promise((next) => server.listen(0, "127.0.0.1", next));
 const url = `http://127.0.0.1:${server.address().port}/ai-news/`;
@@ -49,8 +53,8 @@ const issues = [
   issue("2026-09-05"),
 ];
 const xmlEscape = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-const feed = `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>橘鸦AI早报</title>
-${issues.map((item) => `<item><title>${item.date}</title><link>${item.link}</link><guid>${item.guid}</guid><pubDate>${item.pubDate}</pubDate><description>期号 ${item.date}</description><content:encoded>${xmlEscape(issueBody(item.date))}</content:encoded></item>`).join("\n")}
+const feedOf = (items) => `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>橘鸦AI早报</title>
+${items.map((item) => `<item><title>${item.date}</title><link>${item.link}</link><guid>${item.guid}</guid><pubDate>${item.pubDate}</pubDate><description>期号 ${item.date}</description><content:encoded>${xmlEscape(issueBody(item.date))}</content:encoded></item>`).join("\n")}
 </channel></rss>`;
 const image = await readFile("public/avatar.webp");
 
@@ -61,7 +65,15 @@ const hexToRgb = (hex) => {
 const tokensOf = (page) => page.evaluate(() => {
   const style = getComputedStyle(document.documentElement);
   const read = (name) => style.getPropertyValue(name).trim();
-  return { accent: read("--t-accent"), onAccent: read("--t-on-accent"), textSecondary: read("--t-text-secondary"), card: read("--t-card"), border: read("--t-border"), chip: read("--t-chip") };
+  return {
+    accent: read("--t-accent"),
+    calendarToday: read("--t-calendar-today"),
+    calendarTodayUnavailable: read("--t-calendar-today-unavailable"),
+    textSecondary: read("--t-text-secondary"),
+    card: read("--t-card"),
+    border: read("--t-border"),
+    chip: read("--t-chip"),
+  };
 });
 const dayStyle = (page, date) => page.locator(`[data-issue-calendar] [data-date="${date}"]`).evaluate((node) => {
   const style = getComputedStyle(node);
@@ -89,7 +101,7 @@ const widgetBox = async (page, selector) => {
   return { top: Math.round(box.y), right: Math.round(box.x + box.width), width: Math.round(box.width) };
 };
 
-/** 排版对齐：年月标题居中、左右箭头与标题同轴、星期与日期列对齐、数字在实心圆与描边圆里居中，
+/** 排版对齐：年月标题居中、左右箭头与标题同轴、星期与日期列对齐，
  *  三点与收起图标在按钮里居中，卡片与三点胶囊共用的右上角锚点，以及开合动效的时长与曲线。 */
 const widgetLayout = (page) => page.evaluate(() => {
   const centre = (element) => { const box = element.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; };
@@ -113,12 +125,6 @@ const widgetLayout = (page) => page.evaluate(() => {
   const nextEdges = edges(nextNode);
   const weekdays = [...document.querySelectorAll(".issue-calendar-weekdays span")].map((node) => centre(node).x);
   const day = (date) => document.querySelector(`[data-date="${date}"]`);
-  const digit = (date) => {
-    const range = document.createRange();
-    range.selectNodeContents(day(date));
-    const text = range.getBoundingClientRect();
-    return { x: text.left + text.width / 2, y: text.top + text.height / 2 };
-  };
   const box = (date) => centre(day(date));
   const cardRect = cardNode.getBoundingClientRect();
   const capsule = document.querySelector("[data-issue-widget-capsule]");
@@ -129,8 +135,6 @@ const widgetLayout = (page) => page.evaluate(() => {
     arrowRows: [prev.y - title.y, next.y - title.y],
     arrowGaps: [titleEdges.left - prevEdges.right, nextEdges.left - titleEdges.right],
     columnOffsets: [box("2026-09-01").x - weekdays[1], box("2026-09-06").x - weekdays[6]],
-    todayDigit: { x: digit("2026-09-02").x - box("2026-09-02").x, y: digit("2026-09-02").y - box("2026-09-02").y },
-    currentDigit: { x: digit("2026-09-01").x - box("2026-09-01").x, y: digit("2026-09-01").y - box("2026-09-01").y },
     collapseIcon: offset(document.querySelector("[data-widget-collapse] svg"), document.querySelector("[data-widget-collapse]")),
     capsuleIcon: offset(capsule?.querySelector("svg"), capsule),
     cardAnchor: { x: cardRect.right, y: cardRect.top },
@@ -144,16 +148,56 @@ const widgetLayout = (page) => page.evaluate(() => {
   };
 });
 
-/** 浮窗内部的排版对齐：年月标题与左右箭头同轴等距、星期与日期列对齐、
- *  数字在实心圆与描边圆里居中、收起图标在按钮里居中。 */
+/** 浮窗内部的排版对齐：年月标题与左右箭头同轴等距、星期与日期列对齐、收起图标居中。 */
 const assertCentred = (layout, where) => {
   assert.ok(Math.abs(layout.titleOffset) <= 1, `the month title is centred ${where}: ${layout.titleOffset}`);
   assert.ok(layout.arrowRows.every((offset) => Math.abs(offset) <= 1), `the arrows share the title's row ${where}: ${layout.arrowRows}`);
   assert.ok(layout.arrowGaps.every((gap) => gap > 0) && Math.abs(layout.arrowGaps[0] - layout.arrowGaps[1]) <= 1, `the arrows keep equal space around the title ${where}: ${layout.arrowGaps}`);
   assert.ok(layout.columnOffsets.every((offset) => Math.abs(offset) <= 1), `weekday labels line up with the date columns ${where}: ${layout.columnOffsets}`);
-  assert.ok(Math.abs(layout.todayDigit.x) <= 1 && Math.abs(layout.todayDigit.y) <= 1, `the digit is centred in the solid circle ${where}: ${JSON.stringify(layout.todayDigit)}`);
-  assert.ok(Math.abs(layout.currentDigit.x) <= 1 && Math.abs(layout.currentDigit.y) <= 1, `the digit is centred in the outline circle ${where}: ${JSON.stringify(layout.currentDigit)}`);
   assert.ok(layout.collapseIcon && Math.abs(layout.collapseIcon.x) <= 1 && Math.abs(layout.collapseIcon.y) <= 1, `the collapse icon is centred in its button ${where}: ${JSON.stringify(layout.collapseIcon)}`);
+};
+
+/** 对照隐藏文字前后的截图，量数字的可见笔画。Range 的文字盒无法检测基线偏移。 */
+const assertDateInkCentred = async (page) => {
+  const dates = await page.locator(".issue-calendar-day").evaluateAll((nodes) => nodes.map(
+    (node) => ({ date: node.dataset.date, box: node.getBoundingClientRect().toJSON() }),
+  ));
+  const capture = async () => (await page.screenshot({ animations: "disabled" })).toString("base64");
+  const visible = await capture();
+  const hiddenText = await page.addStyleTag({ content: ".issue-calendar-day { -webkit-text-fill-color: transparent !important; }" });
+  const hidden = await capture();
+  await hiddenText.evaluate((style) => style.remove());
+  const offsets = await page.evaluate(async ({ visible, hidden, dates }) => {
+    async function pixels(png) {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      ctx.drawImage(image, 0, 0);
+      return ctx.getImageData(0, 0, image.width, image.height);
+    }
+    const [painted, blank] = await Promise.all([pixels(visible), pixels(hidden)]);
+    const scale = devicePixelRatio;
+    return dates.map(({ date, box }) => {
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+      for (let y = Math.ceil(box.top * scale); y < Math.floor(box.bottom * scale); y++) {
+        for (let x = Math.ceil(box.left * scale); x < Math.floor(box.right * scale); x++) {
+          const i = (y * painted.width + x) * 4;
+          if ([0, 1, 2].every((c) => Math.abs(painted.data[i + c] - blank.data[i + c]) < 32)) continue;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y);
+        }
+      }
+      return {
+        date,
+        x: (left + right + 1) / (2 * scale) - (box.left + box.width / 2),
+        y: (top + bottom + 1) / (2 * scale) - (box.top + box.height / 2),
+      };
+    });
+  }, { visible, hidden, dates });
+  for (const { date, x, y } of offsets) {
+    assert.ok(Math.abs(x) <= 1 && Math.abs(y) <= 0.8, `${date} glyph centre is offset by (${x}, ${y}) CSS pixels`);
+  }
 };
 
 /** 路由已经打开（或由浏览器后退/前进回到）这个 guid */
@@ -181,19 +225,23 @@ const LIGHT_SETTINGS = {
 };
 const controlledPage = async (browserInstance, {
   now,
+  tickingClock = false,
+  items = issues,
   timezoneId = "Asia/Shanghai",
   viewport = { width: 1280, height: 900 },
+  deviceScaleFactor,
   colorScheme,
   reducedMotion,
   settings = LIGHT_SETTINGS,
   hash = "",
 }) => {
-  const context = await browserInstance.newContext({ viewport, timezoneId, colorScheme, reducedMotion });
+  const context = await browserInstance.newContext({ viewport, deviceScaleFactor, timezoneId, colorScheme, reducedMotion });
   const page = await context.newPage();
   const label = `${timezoneId} ${viewport.width}px`;
   page.on("pageerror", (error) => pageErrors.push(`${label} pageerror: ${error.message}`));
   page.on("console", (message) => { if (message.type() === "error") pageErrors.push(`${label} console: ${message.text()}`); });
-  await page.clock.setFixedTime(new Date(now));
+  if (tickingClock) await page.clock.install({ time: new Date(now) });
+  else await page.clock.setFixedTime(new Date(now));
   // 每个标签页只种一次受控数据：刷新时沿用页面自己写下的设置，才能验证开合偏好等持久化
   await page.addInitScript((initialSettings) => {
     if (sessionStorage.getItem("ai-news:seeded") === "1") return;
@@ -204,7 +252,7 @@ const controlledPage = async (browserInstance, {
       articles: [], history: {}, lastRefreshedAt: null,
     }));
   }, settings);
-  await page.route("https://daily.juya.uk/rss.xml", (route) => route.fulfill({ status: 200, contentType: "application/xml", headers: { "access-control-allow-origin": "*" }, body: feed }));
+  await page.route("https://daily.juya.uk/rss.xml", (route) => route.fulfill({ status: 200, contentType: "application/xml", headers: { "access-control-allow-origin": "*" }, body: feedOf(items) }));
   await page.route("**/*", (route) => route.request().resourceType() === "image" && !route.request().url().startsWith(url)
     ? route.fulfill({ status: 200, contentType: "image/webp", body: image }) : route.fallback());
   await page.goto(`${url}${hash}`);
@@ -213,6 +261,7 @@ const controlledPage = async (browserInstance, {
 
 const browser = await chromium.launch();
 try {
+  assert.equal((await fetch(new URL("missing-test-asset.png", url))).status, 404);
   // ---- 桌面：Windows Light，今天 2026-09-02（Asia/Shanghai）----
   const desktop = await controlledPage(browser, { now: "2026-09-02T04:00:00Z" });
   const page = desktop.page;
@@ -324,8 +373,8 @@ try {
   assert.equal(today.state, "today-open", "today has an openable issue");
   assert.equal(today.tag, "button");
   assert.equal(today.current, "date");
-  assert.equal(today.background, hexToRgb(tokens.accent), "today uses the solid accent circle");
-  assert.equal(today.color, hexToRgb(tokens.onAccent), "today writes in the on-accent colour");
+  assert.equal(today.background, hexToRgb(tokens.calendarToday), "today uses the theme's calendar accent");
+  assert.equal(today.color, "rgb(255, 255, 255)", "today uses white digits");
   const available = await dayStyle(page, "2026-09-01");
   assert.equal(available.state, "available");
   assert.equal(available.tag, "button");
@@ -516,20 +565,32 @@ try {
 
   // ---- 暗色：同一套通用外观 ----
   const dark = await controlledPage(browser, {
-    now: "2026-09-02T04:00:00Z",
+    now: "2026-09-30T15:58:00Z",
+    tickingClock: true,
+    items: [...issues, issue("2026-09-30")],
     colorScheme: "dark",
-    settings: { ...LIGHT_SETTINGS, themeMode: "dark", darkThemeId: "windows-dark" },
+    settings: { ...LIGHT_SETTINGS, themeMode: "dark", darkThemeId: "windows-dark", refreshIntervalMin: 0 },
   });
   const darkPage = dark.page;
-  await openIssue(darkPage, "2026-09-02");
+  await openIssue(darkPage, "2026-09-30");
   await darkPage.locator("[data-issue-widget-frame]").waitFor();
   const darkTokens = await tokensOf(darkPage);
   assert.equal(hexToRgb(darkTokens.card), "rgb(45, 45, 45)", "the dark reading page uses Windows Dark");
   assert.equal(await darkPage.locator("[data-issue-widget-frame]").evaluate((node) => getComputedStyle(node).backgroundColor), hexToRgb(darkTokens.card), "the frame follows the current generic theme in dark mode");
-  const darkToday = await dayStyle(darkPage, "2026-09-02");
-  assert.equal(darkToday.background, hexToRgb(darkTokens.accent));
-  assert.equal(darkToday.color, hexToRgb(darkTokens.onAccent));
+  const darkToday = await dayStyle(darkPage, "2026-09-30");
+  assert.equal(darkToday.background, hexToRgb(darkTokens.calendarToday));
+  assert.equal(darkToday.color, "rgb(255, 255, 255)");
   await darkPage.screenshot({ path: resolve(output, "1280-dark-reader.png"), fullPage: false, animations: "disabled" });
+  // 关闭订阅自动刷新后，设备跨月仍会更新日期和默认显示月份。
+  await darkPage.clock.fastForward(3 * 60 * 1000);
+  await darkPage.locator('[data-date="2026-10-01"][data-state="today-closed"]').waitFor();
+  assert.equal(await darkPage.locator("[data-calendar-title]").innerText(), "2026年10月");
+  assert.equal(await darkPage.locator("[data-calendar-prev]").isEnabled(), true);
+  await settle(darkPage);
+  const darkClosed = await dayStyle(darkPage, "2026-10-01");
+  assert.equal(darkClosed.background, hexToRgb(darkTokens.calendarTodayUnavailable));
+  assert.equal(darkClosed.color, "rgb(255, 255, 255)");
+  await darkPage.screenshot({ path: resolve(output, "1280-dark-today-unavailable.png"), animations: "disabled" });
   await dark.context.close();
 
   // ---- 今天没有期号：灰色实心圆，不可点击 ----
@@ -541,8 +602,8 @@ try {
   const quietToday = await dayStyle(quietPage, "2026-09-03");
   assert.equal(quietToday.state, "today-closed", "today is marked even when it has no issue");
   assert.equal(quietToday.tag, "span");
-  assert.equal(quietToday.background, hexToRgb(quietTokens.textSecondary), "a day without an issue fills grey");
-  assert.equal(quietToday.color, hexToRgb(quietTokens.onAccent), "today without an issue writes on the grey circle");
+  assert.equal(quietToday.background, hexToRgb(quietTokens.calendarTodayUnavailable), "today without an issue uses the theme's grey fill");
+  assert.equal(quietToday.color, "rgb(255, 255, 255)", "today without an issue uses white digits");
   const quietUrl = quietPage.url();
   await quietPage.locator('[data-date="2026-09-03"]').click();
   assert.equal(quietPage.url(), quietUrl, "a date without an issue does not navigate");
@@ -934,8 +995,134 @@ try {
   await calmTripPage.screenshot({ path: resolve(output, "1280-restored-issue.png"), fullPage: false, animations: "disabled" });
   await calmTrip.context.close();
 
+  // 直达 A 后通过日历换到 B 再读 A，两次 A 的阅读位置独立。
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    const first = "2026-09-02";
+    const second = "2026-09-01";
+    const direct = await controlledPage(browser, {
+      now: "2026-09-02T04:00:00Z",
+      hash: `#/issue/${encodeURIComponent(guidOf(first))}`,
+      reducedMotion,
+    });
+    const directPage = direct.page;
+    const markPosition = async (top) => {
+      await directPage.evaluate((position) => window.scrollTo(0, position), top);
+      await scrollSettles(directPage, top);
+      await directPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    };
+    await directPage.locator("[data-issue-widget-frame]").waitFor();
+    await markPosition(250);
+    await selectDate(directPage, second, guidOf(second));
+    await markPosition(120);
+    await selectDate(directPage, first, guidOf(first));
+    await markPosition(340);
+    await directPage.goBack();
+    await hashOpened(directPage, guidOf(second));
+    await scrollSettles(directPage, 120);
+    await directPage.goBack();
+    await hashOpened(directPage, guidOf(first));
+    await scrollSettles(directPage, 250);
+    // 跨过中间一期时 hash 相同，仍要恢复另一条浏览器历史记录。
+    await directPage.evaluate(() => window.history.go(2));
+    await scrollSettles(directPage, 340);
+    assert.equal(openedIssue(directPage), guidOf(first));
+    await direct.context.close();
+  }
+
+  // 横屏六周月历可以滚动到底部，键盘展开/收起时焦点在浮窗控件之间切换。
+  const landscape = await controlledPage(browser, {
+    now: "2026-03-03T04:00:00Z",
+    items: [...issues, issue("2026-03-31")],
+    viewport: { width: 844, height: 300 },
+    hash: `#/issue/${encodeURIComponent(guidOf("2026-03-03"))}`,
+    reducedMotion: "no-preference",
+  });
+  const landscapePage = landscape.page;
+  const landscapeCapsule = landscapePage.locator("[data-issue-widget-capsule]");
+  const landscapeCollapse = landscapePage.locator("[data-widget-collapse]");
+  await landscapeCapsule.focus();
+  await landscapePage.keyboard.press("Enter");
+  assert.equal(await landscapeCollapse.evaluate((button) => button === document.activeElement), true);
+  await landscapePage.keyboard.press("Tab");
+  assert.equal(await landscapePage.evaluate(() => Boolean(document.activeElement.closest("[data-issue-calendar]"))), true);
+  await landscapeCollapse.focus();
+  await landscapePage.keyboard.press("Enter");
+  assert.equal(await landscapeCapsule.evaluate((button) => button === document.activeElement), true);
+  await landscapeCapsule.click();
+  const landscapeBody = landscapePage.locator(".issue-widget-body");
+  await landscapeBody.hover();
+  await landscapePage.mouse.wheel(0, 220);
+  await landscapePage.waitForFunction(() => document.querySelector(".issue-widget-body").scrollTop > 0);
+  assert.equal(await landscapePage.evaluate(() => scrollY), 0, "scrolling the calendar keeps the article in place");
+  const landscapeFrame = await landscapePage.locator("[data-issue-widget-frame]").boundingBox();
+  assert.ok(landscapeFrame.y + landscapeFrame.height <= 300);
+  await landscapePage.screenshot({ path: resolve(output, "844x300-last-calendar-row.png"), animations: "disabled" });
+  await selectDate(landscapePage, "2026-03-31", guidOf("2026-03-31"));
+  await landscapeCapsule.waitFor();
+  await landscape.context.close();
+
+  // 尚未提交的跨期被后退取消时，临时浮窗仍展开。
+  const interrupted = await controlledPage(browser, {
+    now: "2026-09-02T04:00:00Z",
+    viewport: { width: 390, height: 844 },
+    hash: `#/issue/${encodeURIComponent(guidOf("2026-09-02"))}`,
+    reducedMotion: "no-preference",
+  });
+  const interruptedPage = interrupted.page;
+  await interruptedPage.locator("[data-issue-widget-capsule]").click();
+  await interruptedPage.evaluate(() => {
+    const start = document.startViewTransition.bind(document);
+    const gate = new Promise((resolve) => { window.releaseCalendarTransition = resolve; });
+    document.startViewTransition = (callback) => start(async () => {
+      window.calendarTransitionHeld = true;
+      await gate;
+      callback();
+      window.calendarTransitionReleased = true;
+    });
+  });
+  await interruptedPage.locator('[data-date="2026-09-01"]').click();
+  await interruptedPage.waitForFunction(() => window.calendarTransitionHeld);
+  assert.equal(await interruptedPage.locator("[data-issue-widget]").getAttribute("data-expanded"), "true");
+  await interruptedPage.goBack();
+  await interruptedPage.evaluate(() => window.releaseCalendarTransition());
+  await interruptedPage.waitForFunction(() => window.calendarTransitionReleased);
+  assert.equal(openedIssue(interruptedPage), guidOf("2026-09-02"));
+  assert.equal(await interruptedPage.locator("[data-issue-widget]").getAttribute("data-expanded"), "true");
+  await interrupted.context.close();
+
+  // 同日期的历史版本保持正文、URL 和滚动位置。
+  const olderGuid = `${guidOf("2026-09-01")}archive`;
+  const duplicate = await controlledPage(browser, {
+    now: "2026-09-02T04:00:00Z",
+    items: [...issues, { ...issue("2026-09-01", "Mon, 31 Aug 2026 14:00:00 GMT"), guid: olderGuid }],
+    hash: `#/issue/${encodeURIComponent(olderGuid)}`,
+  });
+  const duplicatePage = duplicate.page;
+  await duplicatePage.locator('[data-date="2026-09-01"][data-state="current"]').waitFor();
+  await duplicatePage.evaluate(() => window.scrollTo(0, 220));
+  await scrollSettles(duplicatePage, 220);
+  await duplicatePage.locator('[data-date="2026-09-01"]').click();
+  await settle(duplicatePage);
+  assert.equal(openedIssue(duplicatePage), olderGuid);
+  assert.equal(await duplicatePage.evaluate(() => window.scrollY), 220);
+  await duplicate.context.close();
+
+  // Claude Design 在 175% 像素比例下逐个检查单、双位日期，包括实心和描边状态。
+  const optical = await controlledPage(browser, {
+    now: "2026-12-02T04:00:00Z",
+    settings: { ...LIGHT_SETTINGS, lightThemeId: "claude-design" },
+    items: ["2026-12-01", "2026-12-02", "2026-12-10", "2026-12-21"].map((date) => issue(date)),
+    hash: `#/issue/${encodeURIComponent(guidOf("2026-12-01"))}`,
+    reducedMotion: "reduce",
+    deviceScaleFactor: 1.75,
+  });
+  await optical.page.locator("[data-issue-widget-frame]").waitFor();
+  await optical.page.evaluate(() => document.fonts.ready);
+  await assertDateInkCentred(optical.page);
+  await optical.context.close();
+
   assert.deepEqual(pageErrors, [], "the reading pages report no errors");
-  console.log(`PASS reading widget, month calendar, date states, issue switching, generic appearance, month paging, empty months, month boundaries, browsed-month retention, cross-timezone issues, narrow and zoomed layouts, wide open/close preference, reduced motion, cross-issue Back restore and the toolbar's Back to the subscription page; evidence: ${output}`);
+  console.log(`PASS calendar widget, date states and device-month rollover, responsive layout and keyboard focus, issue navigation and per-entry scroll restoration; evidence: ${output}`);
 } finally {
   await browser.close();
   await new Promise((next) => server.close(next));

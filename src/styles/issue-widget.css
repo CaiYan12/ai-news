@@ -9,6 +9,7 @@
   --issue-widget-inset: 12px;
   position: fixed;
   z-index: 30;
+  top: var(--issue-widget-top);
   right: var(--issue-widget-inset);
   display: flex;
   flex-direction: column;
@@ -20,12 +21,15 @@
    开合从右上角放大/淡出，卡片与三点胶囊共用这一个锚点。 */
 .issue-widget-frame {
   width: var(--issue-widget-width);
+  max-height: calc(100dvh - var(--issue-widget-top) - var(--issue-widget-inset));
+  display: flex;
+  flex-direction: column;
   color: var(--t-text);
   transform-origin: top right;
   transition:
     opacity 160ms var(--ease-out),
     transform 160ms var(--ease-out),
-    visibility 160ms var(--ease-out);
+    visibility 0s;
 }
 
 /* 收起态只是隐藏：日历保持挂载，重新展开仍停在最近浏览的月份。
@@ -37,14 +41,22 @@
   opacity: 0;
   transform: scale(0.96);
   visibility: hidden;
+  /* 收起时保留淡出，展开时立即恢复可见以接收键盘焦点。 */
+  transition-delay: 0s, 0s, 160ms;
   pointer-events: none;
 }
 
 /* 浮窗自身的标题行：目前只承载收起按钮，后续小组件共用同一右上角锚点 */
 .issue-widget-chrome {
+  flex: none;
   display: flex;
   justify-content: flex-end;
   padding: 4px 4px 0;
+}
+
+.issue-widget-body {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 /* 圆钮基态：外框层与日历层各写一条，后续风格可以只覆盖其中一层。
@@ -138,8 +150,7 @@
   margin-top: 2px;
 }
 
-/* 日期格与日期数字同一个方格：数字在实心圆和描边圆里都靠 place-items 居中，
-   不依赖 line-height 与字号的搭配，缩放与窄屏下同样居中。 */
+/* 日期格的几何中心保持对齐，内部字形单独处理。 */
 .issue-calendar-day,
 .issue-calendar-blank {
   display: grid;
@@ -156,7 +167,20 @@
   color: var(--t-accent);
   font-size: 12px;
   line-height: 1;
-  font-variant-numeric: tabular-nums;
+}
+
+/* 齐线数字按大写字高居中。比例宽度减少数字 1 的留白对双位日期中心的影响。 */
+.issue-calendar-digit {
+  font-variant-numeric: lining-nums proportional-nums;
+  position: relative;
+  inset-block-start: -0.08em;
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .issue-calendar-digit {
+    text-box: trim-both cap alphabetic;
+    inset-block-start: auto;
+  }
 }
 
 /* 只有「其他可打开的期号日期」在悬停时加深底色：
@@ -174,13 +198,13 @@ button.issue-calendar-day[data-state="available"]:hover {
 /* 今天与正在阅读的期号日期重合时，今天优先 */
 .issue-calendar-day[data-state="today-open"],
 .issue-calendar-day[data-state="today-closed"] {
-  background: var(--t-accent);
-  color: var(--t-on-accent);
+  background: var(--t-calendar-today);
+  color: var(--t-calendar-today-text);
   font-weight: 600;
 }
 
 .issue-calendar-day[data-state="today-closed"] {
-  background: var(--t-text-secondary);
+  background: var(--t-calendar-today-unavailable);
 }
 
 .issue-calendar-day[data-state="current"] {

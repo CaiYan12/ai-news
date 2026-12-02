@@ -12,6 +12,9 @@
   --t-accent: #d97757;
   --t-accent-hover: #c1502e;
   --t-on-accent: #ffffff;
+  --t-calendar-today: #0067c0;
+  --t-calendar-today-unavailable: #616161;
+  --t-calendar-today-text: #ffffff;
   --t-chip: #efede4;
   --t-chip-text: #4a463c;
   --t-read: #a8a396;
