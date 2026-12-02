@@ -11,6 +11,7 @@ import { ZoomWidget } from "./components/ZoomWidget";
 import { IssueWidget } from "./components/IssueWidget";
 import { IssueCalendar } from "./components/IssueCalendar";
 import { Toast } from "./components/Toast";
+import { useReadingPosition } from "./lib/useReadingPosition";
 
 /** 网页外壳：文档流滚动。顶栏（详情页连同阅读工具条）sticky 吸顶，
  *  下方按路由二选一 —— 主页（筛选条 + 期号列表）或详情页正文。
@@ -26,6 +27,9 @@ export default function App(): JSX.Element {
 	useEffect(() => {
 		void init();
 	}, [init]);
+
+	// 就绪后接管正文滚动：应用内打开的一期从顶部读起，浏览器后退回到离开时的位置
+	useReadingPosition(ready ? route : null);
 
 	if (!ready) {
 		return (

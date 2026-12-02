@@ -18,6 +18,14 @@ import { resolveThemeScheme, type ThemeScheme } from "../shared/theme";
 import { fetchFeed, parseFeed } from "../feed/rssParser";
 import { loadPersisted, savePersisted } from "../lib/storage";
 import { currentRoute, routeToHash, type Route } from "../lib/hash";
+import { readerPosition } from "../lib/readerPosition";
+import {
+	HOME_DEPTH,
+	currentReadingDepth,
+	nextDepth,
+	pushReading,
+	replaceReading,
+} from "../lib/readingHistory";
 import { invalidateSearchIndex } from "../lib/search";
 import { useToastStore } from "./useToastStore";
 
@@ -154,8 +162,7 @@ function mergeArticles(
 
 /** 定时刷新句柄（模块级，与 store 实例解耦） */
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
-/** 是否为「应用内跳转」产生的历史记录：决定返回按钮走 history.back() 还是直接改 hash */
-let pushedWithinApp = false;
+
 /** 在途路由切换的目标 hash：openArticle 直发与 hashchange 回读会先后到达同一目标，去重 */
 let pendingRoute: { target: string } | null = null;
 
@@ -186,11 +193,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 		// 规范化初始 hash：无 hash 时补 '#/'（replaceState 不产生历史条目）。
 		// 否则从详情页返回会落到「无 hash」的初始条目，URL 与路由状态不一致。
 		if (window.location.hash === "") {
-			window.history.replaceState(
-				null,
-				"",
-				routeToHash({ view: "home" }),
-			);
+			replaceReading(routeToHash({ view: "home" }), HOME_DEPTH);
 		}
 
 		applyConfiguredTheme(BUILTIN_THEMES, settings, systemDark);
@@ -294,8 +297,16 @@ export const useAppStore = create<AppState>((set, get) => ({
 
 	openArticle(article) {
 		const route: Route = { view: "issue", guid: article.guid };
-		window.location.hash = routeToHash(route);
-		pushedWithinApp = true;
+		const target = routeToHash(route);
+		// 重复打开正在读的这一期不产生历史条目：不记账，也不打断读者的位置
+		if (routeToHash(currentRoute()) !== target) {
+			// 这条记录在历史里的位置：从订阅页出发是第 1 层，站内每换一期再深一层。
+			// 深度由每条记录自己记着，浏览器后退过再换期也不会算错回到订阅页要几步
+			const from = get().route.view === "home" ? HOME_DEPTH : currentReadingDepth();
+			pushReading(target, nextDepth(from));
+			// 新的一次阅读从正文顶部开始：这一期上次留下的位置随之作废
+			readerPosition.startAt(target);
+		}
 		// 先标已读再切路由：View Transition 的新状态快照里卡片已带已读标记
 		const prev = get().history[article.guid];
 		if (!prev?.read) {
@@ -316,12 +327,14 @@ export const useAppStore = create<AppState>((set, get) => ({
 	},
 
 	back() {
-		if (pushedWithinApp) {
-			pushedWithinApp = false;
-			window.history.back();
+		// 直接退回订阅页：跳过途中用日历换过的期号，它们的阅读记录仍留在浏览器历史里
+		const depth = currentReadingDepth();
+		if (depth !== null && depth > HOME_DEPTH) {
+			window.history.go(-depth);
 			return;
 		}
-		window.location.hash = routeToHash({ view: "home" });
+		// 直达链接或已经在订阅页：写一条订阅页记录，不再猜自己在历史里的位置
+		pushReading(routeToHash({ view: "home" }), HOME_DEPTH);
 		get().transitionRoute({ view: "home" });
 	},
 

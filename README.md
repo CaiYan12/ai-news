@@ -27,6 +27,8 @@ pnpm test:experience
 pnpm test:motion
 pnpm test:calendar-dates
 pnpm test:widget-state
+pnpm test:reading-history
+pnpm test:reader-position
 pnpm test:calendar-widget
 pnpm test:visual
 ```
