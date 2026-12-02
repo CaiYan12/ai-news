@@ -8,6 +8,8 @@ import { SettingsDrawer } from "./components/SettingsDrawer";
 import { Footer } from "./components/Footer";
 import { BackToTop } from "./components/BackToTop";
 import { ZoomWidget } from "./components/ZoomWidget";
+import { IssueWidget } from "./components/IssueWidget";
+import { IssueCalendar } from "./components/IssueCalendar";
 import { Toast } from "./components/Toast";
 
 /** 网页外壳：文档流滚动。顶栏（详情页连同阅读工具条）sticky 吸顶，
@@ -46,6 +48,9 @@ export default function App(): JSX.Element {
 					<Footer />
 					<BackToTop />
 					<ZoomWidget />
+					<IssueWidget label="期号日历">
+						<IssueCalendar article={article} />
+					</IssueWidget>
 					<SettingsDrawer />
 					<Toast />
 				</div>

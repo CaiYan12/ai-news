@@ -21,7 +21,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
 	const { date, weekday } = mastheadParts(article.pubDate);
 	return (
 		<div className="juya-root jynews" data-juya-variant={variantId}>
-			<div className="juya-issue">
+			<div className="juya-issue" data-reader-column>
 				<header className="juya-masthead">
 					<div className="juya-date-line">{date}</div>
 					<h1 className="juya-masthead-title">{issue.heading || article.title}</h1>

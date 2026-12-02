@@ -9,7 +9,7 @@ const VARIANT_CLASS = "jywabi";
 function WabiIssue({ article, issue, onOpenLink, variantId }: JuyaIssueProps): JSX.Element {
 	return (
 		<div className={`juya-root ${VARIANT_CLASS} wabi-reading-craft`} data-juya-variant={variantId}>
-			<div className="juya-issue">
+			<div className="juya-issue" data-reader-column>
 				<WabiReadingMasthead heading={issue.heading || article.title} pubDate={article.pubDate} />
 				{issue.overview && <OverviewItems overview={issue.overview} onOpenLink={onOpenLink} />}
 				{issue.sections.map((section, sectionIndex) => (
