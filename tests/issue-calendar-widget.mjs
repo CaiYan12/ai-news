@@ -4,9 +4,10 @@ import { mkdir, readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import assert from "node:assert/strict";
 
-/** 阅读页小组件浮窗与橘鸦期号日历（issue #17，日历浮窗 T1）：
+/** 阅读页小组件浮窗与橘鸦期号日历（issue #17，日历浮窗 T1；issue #18，T2）：
  *  真实浏览器加载生产构建，用受控订阅数据、固定时钟和时区验证浮窗位置、开合、
- *  当月日历、日期格状态、换期与通用主题外观。 */
+ *  当月日历、日期格状态、换期与通用主题外观，以及按月浏览往期、跨时区可用期号、
+ *  中间空月与翻月边界、浏览月份的保留与重置。 */
 
 const root = resolve("dist");
 const output = resolve(process.env.AI_NEWS_EVIDENCE || "test-results/issue-calendar");
@@ -27,10 +28,11 @@ const url = `http://127.0.0.1:${server.address().port}/ai-news/`;
 const issueBody = (date) => `<h1>橘鸦AI早报 ${date}</h1><h2>要闻</h2><h3>${date} 的第一条新闻</h3>
 <blockquote>导语</blockquote><p>${"正文段落内容，用来撑开阅读页并检查浮窗随视口固定。".repeat(60)}</p>
 <hr><p><a href="https://example.com/full">查看网页全文</a> · <a href="https://example.com/issue.md">查看 Markdown</a></p>`;
+const guidOf = (date) => `https://daily.juya.uk/issues/${date}/`;
 const issue = (date, pubDate = new Date(`${date}T01:36:00Z`).toUTCString()) => ({
   date,
-  guid: `https://daily.juya.uk/issues/${date}/`,
-  link: `https://daily.juya.uk/issues/${date}/`,
+  guid: guidOf(date),
+  link: guidOf(date),
   pubDate,
 });
 const issues = [
@@ -38,6 +40,9 @@ const issues = [
   // 橘鸦标注 9 月 1 日，发布日期在上海却还是 8 月 31 日
   issue("2026-09-01", "Mon, 31 Aug 2026 15:00:00 GMT"),
   issue("2026-08-24"),
+  // 三月与九月之间的四月至八月没有任何期号，用来检查中间空月；
+  // 2026 年 3 月是六周月份，翻到最早月份时卡片高度会变化。
+  issue("2026-03-03"),
   issue("2026-09-05"),
 ];
 const xmlEscape = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -81,29 +86,61 @@ const widgetBox = async (page, selector) => {
   return { top: Math.round(box.y), right: Math.round(box.x + box.width), width: Math.round(box.width) };
 };
 
-const browser = await chromium.launch();
-try {
-  // ---- 桌面：Windows Light，今天 2026-09-02（Asia/Shanghai）----
-  const desktop = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "Asia/Shanghai" });
-  const page = await desktop.newPage();
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
-  page.on("console", (message) => { if (message.type() === "error") errors.push(`console: ${message.text()}`); });
-  await page.clock.setFixedTime(new Date("2026-09-02T04:00:00Z"));
-  await page.addInitScript(() => localStorage.setItem("ai-daily:v1", JSON.stringify({
+/** 从日历打开一期：同一标签、正文顶部、工具栏跟随 */
+const selectDate = async (page, date, guid) => {
+  await page.locator(`[data-date="${date}"]`).click();
+  await page.waitForFunction((target) => decodeURIComponent(location.hash).includes(target), guid);
+  await page.waitForFunction(() => window.scrollY === 0);
+  await page.waitForFunction((text) => document.querySelector(".view-nav")?.textContent?.includes(text), date);
+};
+
+/** 受控阅读页：固定时钟、设备时区、订阅数据与初始设置。
+ *  hash 不为空时直接进对应的阅读路由（用于橘鸦定制风格的直达链接）。 */
+const pageErrors = [];
+const LIGHT_SETTINGS = {
+  themeMode: "light",
+  lightThemeId: "windows-light",
+  juyaLightStyleId: "off",
+  juyaDarkStyleId: "off",
+  historyRetentionDays: 0,
+};
+const controlledPage = async (browserInstance, {
+  now,
+  timezoneId = "Asia/Shanghai",
+  viewport = { width: 1280, height: 900 },
+  colorScheme,
+  reducedMotion,
+  settings = LIGHT_SETTINGS,
+  hash = "",
+}) => {
+  const context = await browserInstance.newContext({ viewport, timezoneId, colorScheme, reducedMotion });
+  const page = await context.newPage();
+  const label = `${timezoneId} ${viewport.width}px`;
+  page.on("pageerror", (error) => pageErrors.push(`${label} pageerror: ${error.message}`));
+  page.on("console", (message) => { if (message.type() === "error") pageErrors.push(`${label} console: ${message.text()}`); });
+  await page.clock.setFixedTime(new Date(now));
+  await page.addInitScript((initialSettings) => localStorage.setItem("ai-daily:v1", JSON.stringify({
     version: 1,
-    settings: { themeMode: "light", lightThemeId: "windows-light", juyaLightStyleId: "off", juyaDarkStyleId: "off", historyRetentionDays: 0 },
+    settings: initialSettings,
     articles: [], history: {}, lastRefreshedAt: null,
-  })));
+  })), settings);
   await page.route("https://daily.juya.uk/rss.xml", (route) => route.fulfill({ status: 200, contentType: "application/xml", headers: { "access-control-allow-origin": "*" }, body: feed }));
   await page.route("**/*", (route) => route.request().resourceType() === "image" && !route.request().url().startsWith(url)
     ? route.fulfill({ status: 200, contentType: "image/webp", body: image }) : route.fallback());
-  await page.goto(url);
+  await page.goto(`${url}${hash}`);
+  return { context, page };
+};
+
+const browser = await chromium.launch();
+try {
+  // ---- 桌面：Windows Light，今天 2026-09-02（Asia/Shanghai）----
+  const desktop = await controlledPage(browser, { now: "2026-09-02T04:00:00Z" });
+  const page = desktop.page;
 
   // 订阅页：期号列表入口不变，阅读页浮窗不出现
   const items = page.locator("article[role=\"button\"]");
   await items.first().waitFor();
-  assert.equal(await items.count(), 4, "subscription page keeps its issue list");
+  assert.equal(await items.count(), 5, "subscription page keeps its issue list");
   assert.equal(await page.locator("[data-issue-widget]").count(), 0, "no widget on the subscription page");
 
   await openIssue(page, "2026-09-02");
@@ -130,13 +167,19 @@ try {
   assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年9月", "the card initially shows the device month");
   assert.deepEqual(await page.locator(".issue-calendar-weekdays span").allInnerTexts(), ["一", "二", "三", "四", "五", "六", "日"]);
   const grid = page.locator("[data-issue-calendar] .issue-calendar-grid > *");
-  const cells = await grid.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-date")));
-  assert.equal(cells.length, 35, "September 2026 spans five Monday-first weeks");
-  // 排版对齐：年月标题居中，星期与日期列对齐，数字在圆内居中
+  assert.equal(await grid.count(), 35, "September 2026 spans five Monday-first weeks");
+  // 排版对齐：年月标题居中，左右箭头与标题同轴，星期与日期列对齐，数字在圆内居中
   const layout = await page.evaluate(() => {
     const centre = (element) => { const box = element.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; };
+    const edges = (element) => { const box = element.getBoundingClientRect(); return { left: box.left, right: box.right }; };
     const card = centre(document.querySelector("[data-issue-widget-frame]"));
-    const title = centre(document.querySelector("[data-calendar-title]"));
+    const titleNode = document.querySelector("[data-calendar-title]");
+    const title = centre(titleNode);
+    const titleEdges = edges(titleNode);
+    const prev = centre(document.querySelector("[data-calendar-prev]"));
+    const prevEdges = edges(document.querySelector("[data-calendar-prev]"));
+    const next = centre(document.querySelector("[data-calendar-next]"));
+    const nextEdges = edges(document.querySelector("[data-calendar-next]"));
     const weekdays = [...document.querySelectorAll(".issue-calendar-weekdays span")].map((node) => centre(node).x);
     const day = (date) => document.querySelector(`[data-date="${date}"]`);
     const digit = (date) => {
@@ -148,15 +191,22 @@ try {
     const box = (date) => centre(day(date));
     return {
       titleOffset: title.x - card.x,
+      arrowRows: [prev.y - title.y, next.y - title.y],
+      arrowGaps: [titleEdges.left - prevEdges.right, nextEdges.left - titleEdges.right],
       columnOffsets: [box("2026-09-01").x - weekdays[1], box("2026-09-06").x - weekdays[6]],
       todayDigit: { x: digit("2026-09-02").x - box("2026-09-02").x, y: digit("2026-09-02").y - box("2026-09-02").y },
       currentDigit: { x: digit("2026-09-01").x - box("2026-09-01").x, y: digit("2026-09-01").y - box("2026-09-01").y },
     };
   });
   assert.ok(Math.abs(layout.titleOffset) <= 1, `the month title is centred in the card: ${layout.titleOffset}`);
+  assert.ok(layout.arrowRows.every((offset) => Math.abs(offset) <= 1), `the arrows share the title's row: ${layout.arrowRows}`);
+  assert.ok(layout.arrowGaps.every((gap) => gap > 0) && Math.abs(layout.arrowGaps[0] - layout.arrowGaps[1]) <= 1, `the arrows keep equal space on both sides of the title: ${layout.arrowGaps}`);
   assert.ok(layout.columnOffsets.every((offset) => Math.abs(offset) <= 1), `weekday labels line up with the date columns: ${layout.columnOffsets}`);
   assert.ok(Math.abs(layout.todayDigit.x) <= 1 && Math.abs(layout.todayDigit.y) <= 1, `the digit is centred in the solid circle: ${JSON.stringify(layout.todayDigit)}`);
   assert.ok(Math.abs(layout.currentDigit.x) <= 1 && Math.abs(layout.currentDigit.y) <= 1, `the digit is centred in the outline circle: ${JSON.stringify(layout.currentDigit)}`);
+  await page.locator("[data-calendar-title]").click();
+  assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年9月", "clicking the month title does not page");
+  assert.equal(page.url().includes("#/issue/"), true, "clicking the month title does not navigate");
 
   // 归期以橘鸦标注日期为准：这一期的发布日期在上海还是 8 月 31 日
   await page.locator("[data-calendar-prev]").click();
@@ -170,12 +220,57 @@ try {
   await page.locator("[data-issue-widget-capsule]").click();
   await page.locator("[data-issue-widget-frame]").waitFor();
   assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年8月", "collapsing and re-opening keeps the browsed month");
-  await page.locator("[data-calendar-next]").click();
-  assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年9月", "the arrows come back to the device month");
 
-  assert.equal(cells[0], null, "September 1st is a Tuesday, Monday stays blank");
-  assert.deepEqual(cells.slice(1, 3), ["2026-09-01", "2026-09-02"]);
-  assert.deepEqual(cells.slice(-4), [null, null, null, null], "September 30th is a Wednesday, the week is padded out");
+  // 翻月：浮窗锚点与正文位置稳定，中间空月和首尾月份都能正常翻
+  await page.evaluate(() => window.scrollTo(0, 300));
+  const scrolledArticle = await page.evaluate(() => window.scrollY);
+  assert.ok(scrolledArticle > 0, "the article is scrolled before paging months");
+  const articleBefore = await page.locator("[data-reader-column]").boundingBox();
+  const cardBefore = await widgetBox(page, "[data-issue-widget-frame]");
+  await page.locator("[data-calendar-prev]").click();
+  assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年7月");
+  const cardAfterPage = await widgetBox(page, "[data-issue-widget-frame]");
+  const articleAfter = await page.locator("[data-reader-column]").boundingBox();
+  assert.equal(await page.evaluate(() => window.scrollY), scrolledArticle, "paging months does not scroll the article");
+  assert.equal(cardAfterPage.top, cardBefore.top, "the card keeps its top anchor while paging");
+  assert.equal(cardAfterPage.right, cardBefore.right, "the card keeps its right anchor while paging");
+  assert.equal(Math.round(articleAfter.y), Math.round(articleBefore.y), "the article column stays put while paging");
+  assert.equal(Math.round(articleAfter.x), Math.round(articleBefore.x), "the article column keeps its horizontal position while paging");
+  const julyHeight = (await page.locator("[data-issue-widget-frame]").boundingBox()).height;
+
+  // 七月没有任何期号：日历照常排出整月，左右箭头都还能翻
+  assert.equal(await grid.count(), 35, "July 2026 spans five Monday-first weeks");
+  assert.equal(await page.locator("[data-issue-calendar] .issue-calendar-grid [data-state]").count(), 31, "an empty month still shows every date");
+  assert.equal(await page.locator("[data-issue-calendar] .issue-calendar-grid [data-state=\"unavailable\"]").count(), 31, "every date in an empty month is unavailable");
+  assert.equal(await page.locator("[data-issue-calendar] .issue-calendar-grid button").count(), 0, "an empty month has no openable date");
+  assert.deepEqual(await page.locator("[data-calendar-prev], [data-calendar-next]").evaluateAll((nodes) => nodes.map((node) => node.disabled)), [false, false], "an empty middle month keeps both arrows");
+
+  for (const label of ["2026年6月", "2026年5月", "2026年4月", "2026年3月"]) {
+    await page.locator("[data-calendar-prev]").click();
+    assert.equal(await page.locator("[data-calendar-title]").innerText(), label);
+  }
+  assert.equal(await page.locator("[data-calendar-prev]").evaluate((node) => node.disabled), true, "the earliest month disables the previous arrow");
+  assert.equal(await page.locator("[data-calendar-next]").evaluate((node) => node.disabled), false, "the earliest month keeps the next arrow");
+  assert.equal((await dayStyle(page, "2026-03-03")).state, "available", "the earliest collected issue stays openable");
+  assert.equal(await grid.count(), 42, "March 2026 spans six Monday-first weeks");
+  const marchBox = await page.locator("[data-issue-widget-frame]").boundingBox();
+  assert.ok(marchBox.height > julyHeight, "a six-week month grows the card downwards");
+  assert.equal(Math.round(marchBox.y), cardBefore.top, "growing the card keeps its top anchor");
+  assert.equal(Math.round(marchBox.x + marchBox.width), cardBefore.right, "growing the card keeps its right anchor");
+  assert.equal(await page.evaluate(() => window.scrollY), scrolledArticle, "reaching the earliest month does not scroll the article");
+  await page.screenshot({ path: resolve(output, "1280-calendar-boundary.png"), fullPage: false, animations: "disabled" });
+
+  for (const label of ["2026年4月", "2026年5月", "2026年6月", "2026年7月", "2026年8月", "2026年9月"]) {
+    await page.locator("[data-calendar-next]").click();
+    assert.equal(await page.locator("[data-calendar-title]").innerText(), label);
+  }
+  assert.equal(await page.locator("[data-calendar-next]").evaluate((node) => node.disabled), true, "the latest month disables the next arrow");
+  assert.equal(await page.locator("[data-calendar-prev]").evaluate((node) => node.disabled), false, "the latest month keeps the previous arrow");
+
+  const septemberCells = await grid.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-date")));
+  assert.equal(septemberCells[0], null, "September 1st is a Tuesday, Monday stays blank");
+  assert.deepEqual(septemberCells.slice(1, 3), ["2026-09-01", "2026-09-02"]);
+  assert.deepEqual(septemberCells.slice(-4), [null, null, null, null], "September 30th is a Wednesday, the week is padded out");
 
   // 日期格状态与外观
   const today = await dayStyle(page, "2026-09-02");
@@ -228,11 +323,8 @@ try {
   assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年9月", "re-opening keeps the browsed month");
 
   // 换到另一期：同一标签从顶部打开
-  await page.locator('[data-date="2026-09-01"]').click();
-  await page.waitForFunction((guid) => decodeURIComponent(location.hash).includes(guid), issues[1].guid);
-  await page.waitForFunction(() => window.scrollY === 0);
-  assert.equal(openedIssue(page), issues[1].guid, "selecting another date opens that issue in the same tab");
-  await page.waitForFunction(() => document.querySelector(".view-nav")?.textContent?.includes("2026-09-01"));
+  await selectDate(page, "2026-09-01", guidOf("2026-09-01"));
+  assert.equal(openedIssue(page), guidOf("2026-09-01"), "selecting another date opens that issue in the same tab");
   await settle(page);
   assert.match(await page.locator(".view-nav").innerText(), /2026-09-01/, "the reading toolbar follows the newly opened issue");
   assert.equal(await page.evaluate(() => window.scrollY), 0, "the newly opened issue starts at the article top");
@@ -247,9 +339,8 @@ try {
   assert.equal((await dayStyle(page, "2026-09-03")).state, "unavailable");
 
   // 今天不是当前期号时，点今天切到当天那一期
-  await page.locator('[data-date="2026-09-02"]').click();
-  await page.waitForFunction((guid) => decodeURIComponent(location.hash).includes(guid), issues[0].guid);
-  assert.equal(openedIssue(page), issues[0].guid, "a today cell with an issue opens that issue");
+  await selectDate(page, "2026-09-02", guidOf("2026-09-02"));
+  assert.equal(openedIssue(page), guidOf("2026-09-02"), "a today cell with an issue opens that issue");
   assert.equal(page.url().includes("#/issue/"), true);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the fixed widget adds no horizontal overflow");
 
@@ -292,21 +383,88 @@ try {
   assert.equal(zoomed.right, beforeZoom.right, "zooming the body keeps the widget on its corner");
   await page.getByRole("button", { name: "重置为 100%" }).click();
   await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-zoom-content]")).zoom === "1");
-  await desktop.close();
+
+  // 查看往月后，用日历换期仍停在正在浏览的月份
+  await page.locator("[data-calendar-prev]").click();
+  assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年8月");
+  await selectDate(page, "2026-08-24", guidOf("2026-08-24"));
+  assert.equal(openedIssue(page), guidOf("2026-08-24"));
+  assert.equal(await page.evaluate(() => window.scrollY), 0, "switching from the calendar starts at the article top");
+  assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年8月", "switching issues from the calendar keeps the browsed month");
+  assert.equal((await dayStyle(page, "2026-08-24")).state, "current", "the newly opened August issue is outlined");
+
+  // 从订阅页开始一次新的阅读：重新显示设备当月
+  await page.evaluate(() => { window.location.hash = "#/"; });
+  await page.locator('article[role="button"]').first().waitFor();
+  await openIssue(page, "2026-09-01");
+  await page.locator("[data-issue-widget-frame]").waitFor();
+  assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年9月", "a new reading from the subscription page starts at the device month");
+
+  // 刷新阅读页：重新显示设备当月
+  await page.locator("[data-calendar-prev]").click();
+  assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年8月");
+  await page.reload();
+  await page.locator("[data-issue-widget-frame]").waitFor();
+  assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年9月", "refreshing the reading page starts at the device month");
+  await desktop.context.close();
+
+  // ---- 设备日期仍在上一月：可以翻到已收录下月期号所在月份并打开那一期 ----
+  const previous = await controlledPage(browser, { now: "2026-08-31T04:00:00Z", timezoneId: "Asia/Shanghai" });
+  const previousPage = previous.page;
+  await openIssue(previousPage, "2026-08-24");
+  await previousPage.locator("[data-issue-widget-frame]").waitFor();
+  assert.equal(await previousPage.locator("[data-calendar-title]").innerText(), "2026年8月", "the device month stays the first view");
+  assert.equal((await dayStyle(previousPage, "2026-08-31")).state, "today-closed", "today stays on the device date");
+  assert.equal(await previousPage.locator("[data-calendar-next]").evaluate((node) => node.disabled), false, "the collected September issues enable the next arrow");
+  await previousPage.locator("[data-calendar-next]").click();
+  assert.equal(await previousPage.locator("[data-calendar-title]").innerText(), "2026年9月");
+  assert.equal((await dayStyle(previousPage, "2026-09-01")).state, "available", "an issue dated tomorrow locally is already openable");
+  assert.equal((await dayStyle(previousPage, "2026-09-02")).state, "available", "the next collected issue is openable too");
+  assert.equal(await previousPage.locator('[data-issue-calendar] [data-state^="today-"]').count(), 0, "September has no device today");
+  await previousPage.screenshot({ path: resolve(output, "1280-device-previous-month.png"), fullPage: false, animations: "disabled" });
+  await selectDate(previousPage, "2026-09-02", guidOf("2026-09-02"));
+  assert.equal(openedIssue(previousPage), guidOf("2026-09-02"), "the next month's issue opens from the calendar");
+  assert.equal(await previousPage.evaluate(() => window.scrollY), 0, "the newly opened issue starts at the article top");
+  assert.equal(await previousPage.locator("[data-calendar-title]").innerText(), "2026年9月", "opening the issue keeps the browsed month");
+  await previous.context.close();
+
+  // ---- 西半球设备日期仍是上一月：今天跟随设备日期，而不是 UTC 日期 ----
+  const west = await controlledPage(browser, { now: "2026-09-01T06:00:00Z", timezoneId: "America/Los_Angeles" });
+  const westPage = west.page;
+  await openIssue(westPage, "2026-08-24");
+  await westPage.locator("[data-issue-widget-frame]").waitFor();
+  assert.equal(await westPage.locator("[data-calendar-title]").innerText(), "2026年8月", "the UTC September date does not move the device month");
+  assert.equal((await dayStyle(westPage, "2026-08-31")).state, "today-closed", "today is the device date, not the UTC date");
+  await westPage.locator("[data-calendar-next]").click();
+  assert.equal((await dayStyle(westPage, "2026-09-01")).state, "available", "the issue keeps its Juya date across the timezone");
+  await selectDate(westPage, "2026-09-01", guidOf("2026-09-01"));
+  assert.equal(openedIssue(westPage), guidOf("2026-09-01"), "a date that is still tomorrow locally opens from the calendar");
+  assert.equal(await westPage.evaluate(() => window.scrollY), 0, "the tomorrow-locally issue starts at the article top");
+  assert.equal(await westPage.locator("[data-calendar-title]").innerText(), "2026年9月", "the calendar keeps the month after opening the issue");
+  await west.context.close();
+
+  // ---- 设备当月晚于所有期号：月份范围仍包含设备当月 ----
+  const future = await controlledPage(browser, { now: "2026-10-03T04:00:00Z" });
+  const futurePage = future.page;
+  await openIssue(futurePage, "2026-09-02");
+  await futurePage.locator("[data-issue-widget-frame]").waitFor();
+  assert.equal(await futurePage.locator("[data-calendar-title]").innerText(), "2026年10月", "the device month is the first view even without an issue");
+  assert.equal((await dayStyle(futurePage, "2026-10-03")).state, "today-closed", "today is marked in an empty device month");
+  assert.equal(await futurePage.locator("[data-calendar-next]").evaluate((node) => node.disabled), true, "no collected issue extends past the device month");
+  assert.equal(await futurePage.locator("[data-calendar-prev]").evaluate((node) => node.disabled), false, "earlier collected months stay reachable");
+  await futurePage.locator("[data-calendar-prev]").click();
+  assert.equal(await futurePage.locator("[data-calendar-title]").innerText(), "2026年9月");
+  assert.equal((await dayStyle(futurePage, "2026-09-01")).state, "available", "the last collected month is openable");
+  assert.equal((await dayStyle(futurePage, "2026-09-02")).state, "current", "the issue being read is outlined in the last collected month");
+  await future.context.close();
 
   // ---- 暗色：同一套通用外观 ----
-  const dark = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "Asia/Shanghai", colorScheme: "dark" });
-  const darkPage = await dark.newPage();
-  await darkPage.clock.setFixedTime(new Date("2026-09-02T04:00:00Z"));
-  await darkPage.addInitScript(() => localStorage.setItem("ai-daily:v1", JSON.stringify({
-    version: 1,
-    settings: { themeMode: "dark", lightThemeId: "windows-light", darkThemeId: "windows-dark", juyaLightStyleId: "off", juyaDarkStyleId: "off", historyRetentionDays: 0 },
-    articles: [], history: {}, lastRefreshedAt: null,
-  })));
-  await darkPage.route("https://daily.juya.uk/rss.xml", (route) => route.fulfill({ status: 200, contentType: "application/xml", headers: { "access-control-allow-origin": "*" }, body: feed }));
-  await darkPage.route("**/*", (route) => route.request().resourceType() === "image" && !route.request().url().startsWith(url)
-    ? route.fulfill({ status: 200, contentType: "image/webp", body: image }) : route.fallback());
-  await darkPage.goto(url);
+  const dark = await controlledPage(browser, {
+    now: "2026-09-02T04:00:00Z",
+    colorScheme: "dark",
+    settings: { ...LIGHT_SETTINGS, themeMode: "dark", darkThemeId: "windows-dark" },
+  });
+  const darkPage = dark.page;
   await openIssue(darkPage, "2026-09-02");
   await darkPage.locator("[data-issue-widget-frame]").waitFor();
   const darkTokens = await tokensOf(darkPage);
@@ -316,21 +474,11 @@ try {
   assert.equal(darkToday.background, hexToRgb(darkTokens.accent));
   assert.equal(darkToday.color, hexToRgb(darkTokens.onAccent));
   await darkPage.screenshot({ path: resolve(output, "1280-dark-reader.png"), fullPage: false, animations: "disabled" });
-  await dark.close();
+  await dark.context.close();
 
   // ---- 今天没有期号：灰色实心圆，不可点击 ----
-  const quiet = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "Asia/Shanghai" });
-  const quietPage = await quiet.newPage();
-  await quietPage.clock.setFixedTime(new Date("2026-09-03T04:00:00Z"));
-  await quietPage.addInitScript(() => localStorage.setItem("ai-daily:v1", JSON.stringify({
-    version: 1,
-    settings: { themeMode: "light", lightThemeId: "windows-light", juyaLightStyleId: "off", juyaDarkStyleId: "off", historyRetentionDays: 0 },
-    articles: [], history: {}, lastRefreshedAt: null,
-  })));
-  await quietPage.route("https://daily.juya.uk/rss.xml", (route) => route.fulfill({ status: 200, contentType: "application/xml", headers: { "access-control-allow-origin": "*" }, body: feed }));
-  await quietPage.route("**/*", (route) => route.request().resourceType() === "image" && !route.request().url().startsWith(url)
-    ? route.fulfill({ status: 200, contentType: "image/webp", body: image }) : route.fallback());
-  await quietPage.goto(url);
+  const quiet = await controlledPage(browser, { now: "2026-09-03T04:00:00Z" });
+  const quietPage = quiet.page;
   await openIssue(quietPage, "2026-09-01");
   await quietPage.locator("[data-issue-widget-frame]").waitFor();
   const quietTokens = await tokensOf(quietPage);
@@ -345,22 +493,16 @@ try {
   await quietPage.locator('[data-date="2026-09-04"]').click();
   assert.equal(quietPage.url(), quietUrl, "a grey date does not navigate");
   assert.equal((await dayStyle(quietPage, "2026-09-01")).state, "current", "the issue being read is outlined");
-  await quiet.close();
+  await quiet.context.close();
 
   // ---- 启用橘鸦定制风格：仍使用通用浮窗外观 ----
-  const juya = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "Asia/Shanghai" });
-  const juyaPage = await juya.newPage();
-  await juyaPage.clock.setFixedTime(new Date("2026-09-02T04:00:00Z"));
-  await juyaPage.addInitScript(() => localStorage.setItem("ai-daily:v1", JSON.stringify({
-    version: 1,
-    settings: { themeMode: "light", lightThemeId: "windows-light", juyaLightStyleId: "folio", juyaDarkStyleId: "nocturne", historyRetentionDays: 0 },
-    articles: [], history: {}, lastRefreshedAt: null,
-  })));
-  await juyaPage.route("https://daily.juya.uk/rss.xml", (route) => route.fulfill({ status: 200, contentType: "application/xml", headers: { "access-control-allow-origin": "*" }, body: feed }));
-  await juyaPage.route("**/*", (route) => route.request().resourceType() === "image" && !route.request().url().startsWith(url)
-    ? route.fulfill({ status: 200, contentType: "image/webp", body: image }) : route.fallback());
   // 橘鸦定制风格的订阅页由模板渲染，这里直接进阅读路由，同时验证直达链接下的浮窗
-  await juyaPage.goto(`${url}#/issue/${encodeURIComponent(issues[0].guid)}`);
+  const juya = await controlledPage(browser, {
+    now: "2026-09-02T04:00:00Z",
+    settings: { ...LIGHT_SETTINGS, juyaLightStyleId: "folio", juyaDarkStyleId: "nocturne" },
+    hash: `#/issue/${encodeURIComponent(guidOf("2026-09-02"))}`,
+  });
+  const juyaPage = juya.page;
   await juyaPage.locator('[data-zoom-content] [data-juya-variant="folio-light"]').waitFor();
   await juyaPage.locator("[data-issue-widget]").waitFor();
   const juyaTokens = await tokensOf(juyaPage);
@@ -372,21 +514,15 @@ try {
   assert.equal((await dayStyle(juyaPage, "2026-09-03")).color, hexToRgb(juyaTokens.textSecondary), "a customised issue keeps the generic grey dates");
   assert.equal((await dayStyle(juyaPage, "2026-09-01")).color, hexToRgb(juyaTokens.accent), "a customised issue keeps the generic accent dates");
   await juyaPage.screenshot({ path: resolve(output, "1280-juya-folio-reader.png"), fullPage: false, animations: "disabled" });
-  await juya.close();
+  await juya.context.close();
 
   // ---- 窄屏：右侧空间不足，先给三点入口 ----
-  const narrow = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "Asia/Shanghai", reducedMotion: "reduce" });
-  const narrowPage = await narrow.newPage();
-  await narrowPage.clock.setFixedTime(new Date("2026-09-02T04:00:00Z"));
-  await narrowPage.addInitScript(() => localStorage.setItem("ai-daily:v1", JSON.stringify({
-    version: 1,
-    settings: { themeMode: "light", lightThemeId: "windows-light", juyaLightStyleId: "off", juyaDarkStyleId: "off", historyRetentionDays: 0 },
-    articles: [], history: {}, lastRefreshedAt: null,
-  })));
-  await narrowPage.route("https://daily.juya.uk/rss.xml", (route) => route.fulfill({ status: 200, contentType: "application/xml", headers: { "access-control-allow-origin": "*" }, body: feed }));
-  await narrowPage.route("**/*", (route) => route.request().resourceType() === "image" && !route.request().url().startsWith(url)
-    ? route.fulfill({ status: 200, contentType: "image/webp", body: image }) : route.fallback());
-  await narrowPage.goto(url);
+  const narrow = await controlledPage(browser, {
+    now: "2026-09-02T04:00:00Z",
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  const narrowPage = narrow.page;
   await openIssue(narrowPage, "2026-09-02");
   await narrowPage.locator("[data-issue-widget-capsule]").waitFor();
   assert.equal(await narrowPage.locator("[data-issue-widget]").getAttribute("data-expanded"), "false", "a narrow page starts from the three-dot entry");
@@ -400,10 +536,10 @@ try {
   await narrowPage.locator("[data-issue-widget-frame]").waitFor();
   assert.equal(await narrowPage.locator("[data-calendar-title]").innerText(), "2026年9月");
   await narrowPage.screenshot({ path: resolve(output, "390-expanded-reader.png"), fullPage: false, animations: "disabled" });
-  await narrow.close();
+  await narrow.context.close();
 
-  assert.deepEqual(errors, [], "the reading page reports no errors");
-  console.log(`PASS reading widget, month calendar, date states, issue switching and generic appearance; evidence: ${output}`);
+  assert.deepEqual(pageErrors, [], "the reading pages report no errors");
+  console.log(`PASS reading widget, month calendar, date states, issue switching, generic appearance, month paging, empty months, month boundaries, browsed-month retention and cross-timezone issues; evidence: ${output}`);
 } finally {
   await browser.close();
   await new Promise((next) => server.close(next));

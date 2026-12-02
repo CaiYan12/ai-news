@@ -100,6 +100,29 @@ test("monthRange 合并设备当月与期号覆盖的月份", () => {
   assert.deepEqual(monthRange("2026-10-03", dates), { first: { year: 2026, month: 7 }, last: { year: 2026, month: 9 } });
 });
 
+test("设备仍在上个月时，月历从设备当月开始并可翻到已收录的下月期号", () => {
+  const dates = issueDates([issue("2026-09-01"), issue("2026-09-02")]);
+  const today = "2026-08-31";
+  const august = buildCalendarMonth(null, { today, issues: dates, current: "2026-08-31" });
+  assert.deepEqual(august.ref, { year: 2026, month: 7 }, "the first view stays on the device month");
+  assert.equal(august.canNext, true, "the collected September issues open the right edge");
+  assert.equal(august.canPrev, false, "time before the device month is out of range");
+  assert.equal(
+    august.weeks.flat().filter(Boolean).find((cell) => cell.key === "2026-08-31").state,
+    "today-closed",
+    "today follows the device date even without an issue",
+  );
+
+  const september = buildCalendarMonth({ year: 2026, month: 8 }, { today, issues: dates, current: "2026-08-31" });
+  const cells = new Map(september.weeks.flat().filter(Boolean).map((cell) => [cell.key, cell]));
+  assert.equal(cells.get("2026-09-01").state, "available", "a date that is still tomorrow locally is openable");
+  assert.equal(cells.get("2026-09-01").article.guid, "guid-2026-09-01");
+  assert.equal(cells.get("2026-09-02").state, "available");
+  assert.equal(cells.has("2026-08-31"), false, "the device date stays in the August grid");
+  assert.equal(september.canNext, false, "September is the last collected month");
+  assert.equal(september.canPrev, true);
+});
+
 test("2026 年 9 月按周一开头排布，首尾补空白格", () => {
   const { weeks, label } = buildCalendarMonth(
     { year: 2026, month: 8 },
