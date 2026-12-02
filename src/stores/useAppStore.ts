@@ -21,10 +21,11 @@ import { currentRoute, routeToHash, type Route } from "../lib/hash";
 import { readerPosition } from "../lib/readerPosition";
 import {
 	HOME_DEPTH,
-	currentReadingDepth,
-	nextDepth,
+	nextIssueDepth,
 	pushReading,
+	readingKey,
 	replaceReading,
+	stepsToSubscription,
 } from "../lib/readingHistory";
 import { invalidateSearchIndex } from "../lib/search";
 import { useToastStore } from "./useToastStore";
@@ -302,10 +303,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 		if (routeToHash(currentRoute()) !== target) {
 			// 这条记录在历史里的位置：从订阅页出发是第 1 层，站内每换一期再深一层。
 			// 深度由每条记录自己记着，浏览器后退过再换期也不会算错回到订阅页要几步
-			const from = get().route.view === "home" ? HOME_DEPTH : currentReadingDepth();
-			pushReading(target, nextDepth(from));
-			// 新的一次阅读从正文顶部开始：这一期上次留下的位置随之作废
-			readerPosition.startAt(target);
+			const depth = nextIssueDepth(get().route.view === "home");
+			pushReading(target, depth);
+			// 新的一次阅读从正文顶部开始；同一期在历史里的前一条记录保持原样
+			readerPosition.startAt(readingKey(target, depth));
 		}
 		// 先标已读再切路由：View Transition 的新状态快照里卡片已带已读标记
 		const prev = get().history[article.guid];
@@ -328,9 +329,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
 	back() {
 		// 直接退回订阅页：跳过途中用日历换过的期号，它们的阅读记录仍留在浏览器历史里
-		const depth = currentReadingDepth();
-		if (depth !== null && depth > HOME_DEPTH) {
-			window.history.go(-depth);
+		const steps = stepsToSubscription();
+		if (steps !== null) {
+			window.history.go(-steps);
 			return;
 		}
 		// 直达链接或已经在订阅页：写一条订阅页记录，不再猜自己在历史里的位置
@@ -340,7 +341,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
 	transitionRoute(route) {
 		const target = routeToHash(route);
-		// 同一路由的重复更新直接跳过：openArticle 直发 transition 后 hashchange 会再回读一次
+		// 同一路由的重复更新直接跳过：后退/前进与直达链接的回读会先后到达同一目标
 		// （此时 flushSync 尚未执行、get().route 还是旧值，须比对在途目标而非当前 state）
 		if (routeToHash(get().route) === target || pendingRoute?.target === target)
 			return;

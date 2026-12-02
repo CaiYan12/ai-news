@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HOME_DEPTH, nextDepth, readingDepth } from "../src/lib/readingHistory.ts";
+import { HOME_DEPTH, nextDepth, nextIssueDepth, readingKey, stepsToSubscription, depthOf } from "../src/lib/readingHistory.ts";
 
 /** 阅读记录在浏览器历史里的位置（issue #20，日历浮窗 T4）：
- *  订阅页记为第 0 层，站内每换一期再深一层；阅读工具栏的「返回」据此一步退回订阅页。 */
+ *  订阅页记为第 0 层，站内每换一期再深一层；阅读工具栏的「返回」据此一步退回订阅页。
+ *  同一个期号可以在历史里出现多次，每一次单独成一条阅读记录。 */
 
 test("订阅页是第 0 层，站内每换一期再深一层", () => {
   assert.equal(HOME_DEPTH, 0);
@@ -12,20 +13,45 @@ test("订阅页是第 0 层，站内每换一期再深一层", () => {
 });
 
 test("直达链接没有标记，换期后也不猜自己的位置", () => {
-  assert.equal(readingDepth(null), null);
+  assert.equal(depthOf(null), null);
   assert.equal(nextDepth(null), null);
 });
 
 test("坏掉的 state 当作没有标记", () => {
-  assert.equal(readingDepth(undefined), null);
-  assert.equal(readingDepth("1"), null);
-  assert.equal(readingDepth({ readingDepth: -1 }), null);
-  assert.equal(readingDepth({ readingDepth: 1.5 }), null);
-  assert.equal(readingDepth({ readingDepth: "1" }), null);
-  assert.equal(readingDepth({ other: 1 }), null);
+  assert.equal(depthOf(undefined), null);
+  assert.equal(depthOf("1"), null);
+  assert.equal(depthOf({ readingDepth: -1 }), null);
+  assert.equal(depthOf({ readingDepth: 1.5 }), null);
+  assert.equal(depthOf({ readingDepth: "1" }), null);
+  assert.equal(depthOf({ other: 1 }), null);
 });
 
 test("从 history.state 里读回深度", () => {
-  assert.equal(readingDepth({ readingDepth: 0 }), 0);
-  assert.equal(readingDepth({ readingDepth: 3 }), 3);
+  assert.equal(depthOf({ readingDepth: 0 }), 0);
+  assert.equal(depthOf({ readingDepth: 3 }), 3);
+});
+
+test("同一个期号在历史里的两层各算一条阅读记录", () => {
+  const issue = "#/issue/2026-09-02";
+  assert.notEqual(readingKey(issue, 1), readingKey(issue, 3), "再读一次是同一条记录里的新位置");
+  assert.equal(readingKey(issue, 1), readingKey(issue, 1));
+  assert.equal(readingKey(issue, null), issue, "没有深度的记录只能用路由本身");
+});
+
+test("只有记着自己位置的记录才能一步退回订阅页", () => {
+  const fakeWindow = { history: { state: { readingDepth: 2 } } };
+  const original = globalThis.window;
+  globalThis.window = fakeWindow;
+  try {
+    assert.equal(nextIssueDepth(true), 1, "从订阅页打开是第 1 层");
+    assert.equal(nextIssueDepth(false), 3, "从第 2 层再换一期是第 3 层");
+    assert.equal(stepsToSubscription(), 2, "从第 2 层退回订阅页要两步");
+    globalThis.window = { history: { state: { readingDepth: HOME_DEPTH } } };
+    assert.equal(stepsToSubscription(), null, "订阅页自己没有上级");
+    globalThis.window = { history: { state: null } };
+    assert.equal(stepsToSubscription(), null, "直达链接不猜自己在历史里的位置");
+    assert.equal(nextIssueDepth(false), null, "从这里换期也不记深度");
+  } finally {
+    globalThis.window = original;
+  }
 });

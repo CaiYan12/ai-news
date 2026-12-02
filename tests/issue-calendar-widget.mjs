@@ -156,10 +156,15 @@ const assertCentred = (layout, where) => {
   assert.ok(layout.collapseIcon && Math.abs(layout.collapseIcon.x) <= 1 && Math.abs(layout.collapseIcon.y) <= 1, `the collapse icon is centred in its button ${where}: ${JSON.stringify(layout.collapseIcon)}`);
 };
 
+/** 路由已经打开（或由浏览器后退/前进回到）这个 guid */
+const hashOpened = (page, guid) => page.waitForFunction((target) => decodeURIComponent(location.hash).includes(target), guid);
+/** 正文已经停在读到的位置 */
+const scrollSettles = (page, top) => page.waitForFunction((expected) => Math.round(window.scrollY) === expected, top);
+
 /** 从日历打开一期：同一标签、正文顶部、工具栏跟随 */
 const selectDate = async (page, date, guid) => {
   await page.locator(`[data-date="${date}"]`).click();
-  await page.waitForFunction((target) => decodeURIComponent(location.hash).includes(target), guid);
+  await hashOpened(page, guid);
   await page.waitForFunction(() => window.scrollY === 0);
   await page.waitForFunction((text) => document.querySelector(".view-nav")?.textContent?.includes(text), date);
 };
@@ -797,12 +802,11 @@ try {
   const tripPage = trip.page;
   const tripFrame = tripPage.locator("[data-issue-widget-frame]");
   const tripMonth = tripPage.locator("[data-calendar-title]");
-  const readingTop = () => tripPage.evaluate(() => Math.round(window.scrollY));
-  const scrolledTo = (top) => tripPage.waitForFunction((expected) => Math.round(window.scrollY) === expected, top);
-  const openedFor = (date) => tripPage.waitForFunction((target) => decodeURIComponent(location.hash).includes(target), guidOf(date));
+  const tripOpened = (date) => hashOpened(tripPage, guidOf(date));
+  const tripScrolledTo = (top) => scrollSettles(tripPage, top);
   const backTo = async (date) => {
     await tripPage.goBack();
-    await openedFor(date);
+    await tripOpened(date);
   };
   const readingBack = tripPage.getByRole("button", { name: "返回", exact: true });
   const listCard = tripPage.locator('article[role="button"]').first();
@@ -811,23 +815,44 @@ try {
   await openIssue(tripPage, "2026-09-02");
   await tripFrame.waitFor();
   await tripPage.evaluate(() => window.scrollTo(0, 360));
-  await scrolledTo(360);
+  await tripScrolledTo(360);
   await tripPage.locator("[data-calendar-prev]").click();
   assert.equal(await tripMonth.innerText(), "2026年8月");
   await selectDate(tripPage, "2026-08-24", guidOf("2026-08-24"));
-  assert.equal(await readingTop(), 0, "switching from the calendar starts the new issue at the article top");
+  assert.equal(await tripPage.evaluate(() => Math.round(window.scrollY)), 0, "switching from the calendar starts the new issue at the article top");
   await tripPage.evaluate(() => window.scrollTo(0, 240));
-  await scrolledTo(240);
+  await tripScrolledTo(240);
 
-  // 后退回到上一期及离开时的位置，日历保留最近浏览的月份；前进同样恢复
+  // 后退回到上一期及离开时的位置，日历保留最近浏览的月份。
+  // 逐帧盯住后退过程：正文只应停在离开时和恢复后的位置，浮窗不应中途收起
+  await tripPage.evaluate(() => {
+    window.__tripFrames = [];
+    const tick = () => {
+      window.__tripFrames.push({
+        top: Math.round(window.scrollY),
+        expanded: document.querySelector("[data-issue-widget]")?.dataset.expanded ?? "missing",
+      });
+      window.__tripSampler = requestAnimationFrame(tick);
+    };
+    window.__tripSampler = requestAnimationFrame(tick);
+  });
   await backTo("2026-09-02");
-  await scrolledTo(360);
+  await tripScrolledTo(360);
+  const tripFrames = await tripPage.evaluate(() => {
+    cancelAnimationFrame(window.__tripSampler);
+    return window.__tripFrames;
+  });
+  const tripPositions = [...new Set(tripFrames.map((frame) => frame.top))];
+  assert.deepEqual(tripPositions.filter((top) => top !== 240 && top !== 360), [], `restoring never paints a stray body position: ${JSON.stringify(tripPositions)}`);
+  assert.deepEqual([...new Set(tripFrames.map((frame) => frame.expanded))], ["true"], "the card stays open while the previous issue comes back");
   await tripFrame.waitFor();
   assert.equal(await tripMonth.innerText(), "2026年8月", "browser Back keeps the browsed month");
   assert.equal(await tripPage.locator('[data-issue-calendar] [data-state="current"]').count(), 0, "the August grid follows the restored issue");
+
+  // 前进同样恢复：回到换过去的那一期及它的位置
   await tripPage.goForward();
-  await openedFor("2026-08-24");
-  await scrolledTo(240);
+  await tripOpened("2026-08-24");
+  await tripScrolledTo(240);
   assert.equal(await tripMonth.innerText(), "2026年8月", "browser Forward keeps the browsed month");
 
   // 返回回到订阅页，再从订阅页开始一次新的阅读
@@ -840,32 +865,41 @@ try {
   await openIssue(tripPage, "2026-09-02");
   await tripFrame.waitFor();
   await tripPage.evaluate(() => window.scrollTo(0, 360));
-  await scrolledTo(360);
+  await tripScrolledTo(360);
   await selectDate(tripPage, "2026-09-01", guidOf("2026-09-01"));
   await tripPage.evaluate(() => window.scrollTo(0, 300));
-  await scrolledTo(300);
+  await tripScrolledTo(300);
   await tripPage.locator("[data-calendar-prev]").click();
   assert.equal(await tripMonth.innerText(), "2026年8月");
   await selectDate(tripPage, "2026-08-24", guidOf("2026-08-24"));
   await tripPage.evaluate(() => window.scrollTo(0, 120));
-  await scrolledTo(120);
+  await tripScrolledTo(120);
   await backTo("2026-09-01");
-  await scrolledTo(300);
+  await tripScrolledTo(300);
   await backTo("2026-09-02");
-  await scrolledTo(360);
+  await tripScrolledTo(360);
 
-  // 点当前期号日期保持正文与位置；随后的浏览器后退仍回到真实的上一条阅读记录
+  // 同一期在历史里再打开一次：两条记录各记各的位置，后退不会混成一条
+  await selectDate(tripPage, "2026-08-24", guidOf("2026-08-24"));
+  await tripPage.evaluate(() => window.scrollTo(0, 240));
+  await tripScrolledTo(240);
   await tripPage.locator("[data-calendar-next]").click();
   assert.equal(await tripMonth.innerText(), "2026年9月");
-  await selectDate(tripPage, "2026-09-01", guidOf("2026-09-01"));
-  await tripPage.evaluate(() => window.scrollTo(0, 300));
-  await scrolledTo(300);
-  const beforeCurrentDate = { url: tripPage.url(), scroll: await readingTop() };
-  await tripPage.locator('[data-date="2026-09-01"]').click();
-  await settle(tripPage);
-  assert.deepEqual({ url: tripPage.url(), scroll: await readingTop() }, beforeCurrentDate, "selecting the issue being read keeps the body and its position");
+  await selectDate(tripPage, "2026-09-02", guidOf("2026-09-02"));
+  assert.equal(await tripPage.evaluate(() => Math.round(window.scrollY)), 0, "re-opening an issue from the calendar starts at the article top");
+  await backTo("2026-08-24");
+  await tripScrolledTo(240);
   await backTo("2026-09-02");
-  await scrolledTo(360);
+  await tripScrolledTo(360);
+
+  // 点当前期号日期保持正文与位置；随后的浏览器后退仍回到真实的上一条阅读记录
+  const beforeCurrentDate = { url: tripPage.url(), scroll: await tripPage.evaluate(() => Math.round(window.scrollY)) };
+  await tripPage.locator('[data-date="2026-09-02"]').click();
+  await settle(tripPage);
+  assert.deepEqual({ url: tripPage.url(), scroll: await tripPage.evaluate(() => Math.round(window.scrollY)) }, beforeCurrentDate, "selecting the issue being read keeps the body and its position");
+  await selectDate(tripPage, "2026-09-01", guidOf("2026-09-01"));
+  await backTo("2026-09-02");
+  await tripScrolledTo(360);
   assert.equal(openedIssue(tripPage), guidOf("2026-09-02"), "browser Back still follows the real reading records");
 
   // 阅读工具栏的「返回」直接回到订阅页，不在途中换过的期号上逐个停下
@@ -878,26 +912,23 @@ try {
   await openIssue(tripPage, "2026-09-02");
   await tripFrame.waitFor();
   assert.equal(await tripMonth.innerText(), "2026年9月", "a new reading from the subscription page starts at the device month");
-  await scrolledTo(0);
+  await tripScrolledTo(0);
   await trip.context.close();
 
   // ---- 减少动态效果下跨期与后退：正文位置与浮窗状态在同一帧里到位 ----
   const calmTrip = await controlledPage(browser, { now: "2026-09-02T04:00:00Z", reducedMotion: "reduce" });
   const calmTripPage = calmTrip.page;
   const calmTripFrame = calmTripPage.locator("[data-issue-widget-frame]");
-  const calmScrolledTo = (top) => calmTripPage.waitForFunction((expected) => Math.round(window.scrollY) === expected, top);
   await openIssue(calmTripPage, "2026-09-02");
   await calmTripFrame.waitFor();
   const calmColumnX = await calmTripPage.evaluate(() => Math.round(document.querySelector("[data-reader-column]").getBoundingClientRect().x));
   await calmTripPage.evaluate(() => window.scrollTo(0, 340));
-  await calmScrolledTo(340);
+  await scrollSettles(calmTripPage, 340);
   await calmTripPage.locator("[data-calendar-prev]").click();
-  await calmTripPage.locator('[data-date="2026-08-24"]').click();
-  await calmTripPage.waitForFunction((target) => decodeURIComponent(location.hash).includes(target), guidOf("2026-08-24"));
-  await calmScrolledTo(0);
+  await selectDate(calmTripPage, "2026-08-24", guidOf("2026-08-24"));
   await calmTripPage.goBack();
-  await calmTripPage.waitForFunction((target) => decodeURIComponent(location.hash).includes(target), guidOf("2026-09-02"));
-  await calmScrolledTo(340);
+  await hashOpened(calmTripPage, guidOf("2026-09-02"));
+  await scrollSettles(calmTripPage, 340);
   assert.equal(await calmTripPage.locator("[data-issue-widget]").getAttribute("data-expanded"), "true", "reduced motion keeps the card open across a cross-issue Back");
   assert.equal(await calmTripPage.evaluate(() => Math.round(document.querySelector("[data-reader-column]").getBoundingClientRect().x)), calmColumnX, "the restored issue keeps the reader column in place");
   await calmTripPage.screenshot({ path: resolve(output, "1280-restored-issue.png"), fullPage: false, animations: "disabled" });
