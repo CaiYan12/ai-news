@@ -1,0 +1,42 @@
+/** 阅读记录在浏览器历史里的位置：订阅页是第 0 层，从订阅页进一期是第 1 层，
+ *  再用日历换一期再深一层。深度记在 history.state 里 —— 后退、前进，以及后退后
+ *  再打开新的一期都会截断历史，只有每条记录自己记下的深度仍然准确。
+ *  阅读工具栏的「返回」据此一步退回订阅页，而不是在换过的期号上逐个停下。 */
+
+/** 订阅页的深度：一条阅读记录总是从这里出发 */
+export const HOME_DEPTH = 0;
+
+const DEPTH_KEY = "readingDepth";
+
+function stateOf(depth: number | null): Record<string, number> | null {
+	return depth === null ? null : { [DEPTH_KEY]: depth };
+}
+
+/** 一条历史记录在阅读记录里的深度；直达链接、手改 hash 的条目没有标记 */
+export function readingDepth(state: unknown): number | null {
+	if (!state || typeof state !== "object") return null;
+	const depth = (state as Record<string, unknown>)[DEPTH_KEY];
+	if (typeof depth !== "number" || !Number.isInteger(depth) || depth < HOME_DEPTH)
+		return null;
+	return depth;
+}
+
+/** 当前这一条历史记录的深度 */
+export function currentReadingDepth(): number | null {
+	return readingDepth(window.history.state);
+}
+
+/** 从一层记录出发打开下一期：起点没有标记时保持没有标记，不猜自己的位置 */
+export function nextDepth(from: number | null): number | null {
+	return from === null ? null : from + 1;
+}
+
+/** 在当前标签新开一条阅读记录：浏览器后退会回到出发的那一层 */
+export function pushReading(hash: string, depth: number | null): void {
+	window.history.pushState(stateOf(depth), "", hash);
+}
+
+/** 把当前这一条记录改写成订阅页，不新增历史条目 */
+export function replaceReading(hash: string, depth: number | null): void {
+	window.history.replaceState(stateOf(depth), "", hash);
+}

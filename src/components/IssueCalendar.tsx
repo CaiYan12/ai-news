@@ -42,7 +42,6 @@ export function IssueCalendar({ article }: Props): JSX.Element {
 	const select = (target: Article): void => {
 		if (target.guid === article.guid) return;
 		openArticle(target);
-		window.scrollTo({ top: 0 });
 		afterSwitch();
 	};
 
