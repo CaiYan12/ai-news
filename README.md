@@ -26,6 +26,7 @@ pnpm test:feed
 pnpm test:experience
 pnpm test:motion
 pnpm test:calendar-dates
+pnpm test:widget-state
 pnpm test:calendar-widget
 pnpm test:visual
 ```

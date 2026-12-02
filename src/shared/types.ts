@@ -62,6 +62,9 @@ export interface Settings {
 	historyRetentionDays: number;
 	/** 内容区缩放系数（1 = 100%），持久化 */
 	uiZoom: number;
+	/** 阅读页小组件浮窗在空间足够时的开合偏好。null = 还没手动开合过，首次默认展开；
+	 *  空间不足时的临时展开不写入这里，读者回到宽屏仍看到自己的偏好。 */
+	issueWidgetExpanded: boolean | null;
 	/** 橘鸦定制阅读风格（亮色侧）。'off' = 关闭，回退通用阅读页。 */
 	juyaLightStyleId: JuyaStyleId;
 	/** 橘鸦定制阅读风格（暗色侧）。'off' = 关闭，回退通用阅读页。 */
@@ -108,6 +111,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	refreshIntervalMin: 30,
 	historyRetentionDays: 30,
 	uiZoom: 1,
+	issueWidgetExpanded: null,
 	juyaLightStyleId: "folio",
 	juyaDarkStyleId: "nocturne",
 };

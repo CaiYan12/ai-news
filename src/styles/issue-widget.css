@@ -1,4 +1,4 @@
-/* ---- 阅读页小组件浮窗 + 期号日历 ----
+/* ---- 阅读页小组件浮窗 + 期号日历
    边界：.issue-widget 负责固定位置、开合与承载；.issue-calendar 负责月份、日期状态和换期。
    外观只读通用主题 token（--t-*），不引用任何橘鸦定制风格的选择器，因此启用定制风格时外观不变。
    每套风格的后续定制应分别覆盖这两层，未覆盖的部分继续继承这里的默认值。 */
@@ -16,10 +16,28 @@
 }
 
 /* 展开态：卡片底、细边框和轻阴影与内容缩放控件同源，由组件上的 bg-card /
-   border-border / shadow-sm 提供，这里只补浮窗自己的尺寸与排版。 */
+   border-border / shadow-sm 提供，这里只补浮窗自己的尺寸与排版。
+   开合从右上角放大/淡出，卡片与三点胶囊共用这一个锚点。 */
 .issue-widget-frame {
   width: var(--issue-widget-width);
   color: var(--t-text);
+  transform-origin: top right;
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    visibility 160ms var(--ease-out);
+}
+
+/* 收起态只是隐藏：日历保持挂载，重新展开仍停在最近浏览的月份。
+   卡片脱出文档流，三点胶囊才能留在同一个右上角锚点上。 */
+.issue-widget[data-expanded="false"] .issue-widget-frame {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0;
+  transform: scale(0.96);
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* 浮窗自身的标题行：目前只承载收起按钮，后续小组件共用同一右上角锚点 */
@@ -29,14 +47,17 @@
   padding: 4px 4px 0;
 }
 
-/* 圆钮基态：外框层与日历层各写一条，后续风格可以只覆盖其中一层 */
+/* 圆钮基态：外框层与日历层各写一条，后续风格可以只覆盖其中一层。
+   grid + place-items 让图标在按钮里两个方向都居中，与字号和行高无关。 */
 .issue-widget-chrome button,
 .issue-calendar-nav {
   display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
+  padding: 0;
   border-radius: 9999px;
+  line-height: 1;
   color: var(--t-text-secondary);
 }
 
@@ -56,7 +77,16 @@
   place-items: center;
   width: 40px;
   height: 26px;
+  padding: 0;
+  line-height: 1;
   color: var(--t-text-secondary);
+}
+
+/* 胶囊随开合淡入：不做位移，减少动态效果时也只是缩短同一条淡入 */
+@starting-style {
+  .issue-widget-capsule {
+    opacity: 0;
+  }
 }
 
 .issue-widget-capsule:hover {
@@ -108,6 +138,8 @@
   margin-top: 2px;
 }
 
+/* 日期格与日期数字同一个方格：数字在实心圆和描边圆里都靠 place-items 居中，
+   不依赖 line-height 与字号的搭配，缩放与窄屏下同样居中。 */
 .issue-calendar-day,
 .issue-calendar-blank {
   display: grid;
@@ -119,6 +151,7 @@
 
 .issue-calendar-day {
   border: 1px solid transparent;
+  padding: 0;
   background: transparent;
   color: var(--t-accent);
   font-size: 12px;
@@ -150,13 +183,15 @@ button.issue-calendar-day[data-state="available"]:hover {
   background: var(--t-text-secondary);
 }
 
-
 .issue-calendar-day[data-state="current"] {
   border-color: var(--t-accent);
   color: var(--t-accent);
 }
 
-/* 收起时卡片只是隐藏：日历保持挂载，重新展开仍停在最近浏览的月份 */
-.issue-widget-frame[hidden] {
-  display: none;
+/* 系统开启减少动态效果时，index.css 的全局规则会关掉所有过渡，开合瞬时完成；
+   收起态的缩放也一并取消，避免瞬时切换时浮窗出现尺寸跳变 */
+@media (prefers-reduced-motion: reduce) {
+  .issue-widget[data-expanded="false"] .issue-widget-frame {
+    transform: none;
+  }
 }

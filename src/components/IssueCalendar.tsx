@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Article } from "../shared/types";
 import { useAppStore } from "../stores/useAppStore";
+import { useIssueWidgetAfterSwitch } from "./IssueWidget";
 import {
 	WEEKDAY_LABELS,
 	buildCalendarMonth,
@@ -23,6 +24,7 @@ interface Props {
 export function IssueCalendar({ article }: Props): JSX.Element {
 	const articles = useAppStore((s) => s.articles);
 	const openArticle = useAppStore((s) => s.openArticle);
+	const afterSwitch = useIssueWidgetAfterSwitch();
 	/** 最近浏览的月份；null 表示跟随设备当月。收起再展开与站内换期都保留它；
 	 *  从订阅页开始新的阅读或刷新阅读页时组件重新挂载，回到设备当月。 */
 	const [browsed, setBrowsed] = useState<MonthRef | null>(null);
@@ -35,11 +37,13 @@ export function IssueCalendar({ article }: Props): JSX.Element {
 		current: issueDateKey(article),
 	});
 
-	/** 点另一期：同一标签打开并从正文顶部读起。点正在读的这一期保持正文与滚动位置。 */
+	/** 点另一期：同一标签打开并从正文顶部读起。点正在读的这一期保持正文与滚动位置。
+	 *  成功换期后通知浮窗收回临时展开，读者从新一期继续读时不再被日历挡住。 */
 	const select = (target: Article): void => {
 		if (target.guid === article.guid) return;
 		openArticle(target);
 		window.scrollTo({ top: 0 });
+		afterSwitch();
 	};
 
 	const renderCell = (cell: CalendarCell, index: number): JSX.Element => {

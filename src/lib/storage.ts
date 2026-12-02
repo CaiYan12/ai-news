@@ -42,6 +42,10 @@ export function loadPersisted(): PersistedState | null {
 		if (storedSettings.juyaDarkStyleId === "card") storedSettings.juyaDarkStyleId = "folio";
 		if (legacyStyleSettings?.juyaLightStyleId === "dreamcore") storedSettings.juyaLightStyleId = "synthwave";
 		if (legacyStyleSettings?.juyaDarkStyleId === "dreamcore") storedSettings.juyaDarkStyleId = "synthwave";
+		// 浮窗开合偏好只接受布尔值：旧版本没有这个字段时回到「首次默认展开」
+		if (typeof storedSettings.issueWidgetExpanded !== "boolean") {
+			storedSettings.issueWidgetExpanded = null;
+		}
 		return {
 			version: 1,
 			// 逐字段收敛，避免旧版本缺字段导致下游 undefined
