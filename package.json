@@ -19,6 +19,7 @@
     "test:juya-nocturne": "node tests/juya-nocturne.mjs",
     "test:juya-editorial-wabi": "node tests/juya-editorial-wabi.mjs",
     "test:calendar-dates": "node --test tests/issue-calendar-dates.mjs",
+    "test:widget-state": "node --test tests/issue-widget-state.mjs",
     "test:calendar-widget": "node tests/issue-calendar-widget.mjs"
   },
   "dependencies": {

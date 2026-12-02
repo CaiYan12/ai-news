@@ -4,10 +4,11 @@ import { mkdir, readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import assert from "node:assert/strict";
 
-/** 阅读页小组件浮窗与橘鸦期号日历（issue #17，日历浮窗 T1；issue #18，T2）：
+/** 阅读页小组件浮窗与橘鸦期号日历（issue #17，日历浮窗 T1；issue #18，T2；issue #19，T3）：
  *  真实浏览器加载生产构建，用受控订阅数据、固定时钟和时区验证浮窗位置、开合、
- *  当月日历、日期格状态、换期与通用主题外观，以及按月浏览往期、跨时区可用期号、
- *  中间空月与翻月边界、浏览月份的保留与重置。 */
+ *  当月日历、日期格状态、换期与通用主题外观；按月浏览往期、跨时区可用期号、
+ *  中间空月与翻月边界、浏览月份的保留与重置；窄屏与正文缩放后的开合、临时展开的
+ *  三种收回方式、宽屏偏好的换期与刷新持久化、开合锚点与动效、减少动态效果与排版对齐。 */
 
 const root = resolve("dist");
 const output = resolve(process.env.AI_NEWS_EVIDENCE || "test-results/issue-calendar");
@@ -86,6 +87,73 @@ const widgetBox = async (page, selector) => {
   return { top: Math.round(box.y), right: Math.round(box.x + box.width), width: Math.round(box.width) };
 };
 
+/** 排版对齐：年月标题居中、左右箭头与标题同轴、星期与日期列对齐、数字在实心圆与描边圆里居中，
+ *  三点与收起图标在按钮里居中，卡片与三点胶囊共用的右上角锚点，以及开合动效的时长与曲线。 */
+const widgetLayout = (page) => page.evaluate(() => {
+  const centre = (element) => { const box = element.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; };
+  const edges = (element) => { const box = element.getBoundingClientRect(); return { left: box.left, right: box.right }; };
+  const offset = (child, parent) => {
+    if (!child || !parent) return null;
+    const a = centre(child);
+    const b = centre(parent);
+    return { x: a.x - b.x, y: a.y - b.y };
+  };
+  const cardNode = document.querySelector("[data-issue-widget-frame]");
+  const card = centre(cardNode);
+  const titleNode = document.querySelector("[data-calendar-title]");
+  const title = centre(titleNode);
+  const titleEdges = edges(titleNode);
+  const prevNode = document.querySelector("[data-calendar-prev]");
+  const nextNode = document.querySelector("[data-calendar-next]");
+  const prev = centre(prevNode);
+  const next = centre(nextNode);
+  const prevEdges = edges(prevNode);
+  const nextEdges = edges(nextNode);
+  const weekdays = [...document.querySelectorAll(".issue-calendar-weekdays span")].map((node) => centre(node).x);
+  const day = (date) => document.querySelector(`[data-date="${date}"]`);
+  const digit = (date) => {
+    const range = document.createRange();
+    range.selectNodeContents(day(date));
+    const text = range.getBoundingClientRect();
+    return { x: text.left + text.width / 2, y: text.top + text.height / 2 };
+  };
+  const box = (date) => centre(day(date));
+  const cardRect = cardNode.getBoundingClientRect();
+  const capsule = document.querySelector("[data-issue-widget-capsule]");
+  const capsuleRect = capsule?.getBoundingClientRect();
+  const frameStyle = getComputedStyle(cardNode);
+  return {
+    titleOffset: title.x - card.x,
+    arrowRows: [prev.y - title.y, next.y - title.y],
+    arrowGaps: [titleEdges.left - prevEdges.right, nextEdges.left - titleEdges.right],
+    columnOffsets: [box("2026-09-01").x - weekdays[1], box("2026-09-06").x - weekdays[6]],
+    todayDigit: { x: digit("2026-09-02").x - box("2026-09-02").x, y: digit("2026-09-02").y - box("2026-09-02").y },
+    currentDigit: { x: digit("2026-09-01").x - box("2026-09-01").x, y: digit("2026-09-01").y - box("2026-09-01").y },
+    collapseIcon: offset(document.querySelector("[data-widget-collapse] svg"), document.querySelector("[data-widget-collapse]")),
+    capsuleIcon: offset(capsule?.querySelector("svg"), capsule),
+    cardAnchor: { x: cardRect.right, y: cardRect.top },
+    capsuleAnchor: capsuleRect ? { x: capsuleRect.right, y: capsuleRect.top } : null,
+    motion: {
+      duration: frameStyle.transitionDuration,
+      easing: frameStyle.transitionTimingFunction,
+      transform: frameStyle.transform,
+    },
+    easingToken: getComputedStyle(document.documentElement).getPropertyValue("--ease-out").trim(),
+  };
+});
+
+/** 浮窗内部的排版对齐：年月标题与左右箭头同轴等距、星期与日期列对齐、
+ *  数字在实心圆与描边圆里居中、收起图标在按钮里居中。 */
+const assertCentred = (layout, where) => {
+  assert.ok(Math.abs(layout.titleOffset) <= 1, `the month title is centred ${where}: ${layout.titleOffset}`);
+  assert.ok(layout.arrowRows.every((offset) => Math.abs(offset) <= 1), `the arrows share the title's row ${where}: ${layout.arrowRows}`);
+  assert.ok(layout.arrowGaps.every((gap) => gap > 0) && Math.abs(layout.arrowGaps[0] - layout.arrowGaps[1]) <= 1, `the arrows keep equal space around the title ${where}: ${layout.arrowGaps}`);
+  assert.ok(layout.columnOffsets.every((offset) => Math.abs(offset) <= 1), `weekday labels line up with the date columns ${where}: ${layout.columnOffsets}`);
+  assert.ok(Math.abs(layout.todayDigit.x) <= 1 && Math.abs(layout.todayDigit.y) <= 1, `the digit is centred in the solid circle ${where}: ${JSON.stringify(layout.todayDigit)}`);
+  assert.ok(Math.abs(layout.currentDigit.x) <= 1 && Math.abs(layout.currentDigit.y) <= 1, `the digit is centred in the outline circle ${where}: ${JSON.stringify(layout.currentDigit)}`);
+  assert.ok(layout.collapseIcon && Math.abs(layout.collapseIcon.x) <= 1 && Math.abs(layout.collapseIcon.y) <= 1, `the collapse icon is centred in its button ${where}: ${JSON.stringify(layout.collapseIcon)}`);
+};
+
 /** 从日历打开一期：同一标签、正文顶部、工具栏跟随 */
 const selectDate = async (page, date, guid) => {
   await page.locator(`[data-date="${date}"]`).click();
@@ -119,11 +187,16 @@ const controlledPage = async (browserInstance, {
   page.on("pageerror", (error) => pageErrors.push(`${label} pageerror: ${error.message}`));
   page.on("console", (message) => { if (message.type() === "error") pageErrors.push(`${label} console: ${message.text()}`); });
   await page.clock.setFixedTime(new Date(now));
-  await page.addInitScript((initialSettings) => localStorage.setItem("ai-daily:v1", JSON.stringify({
-    version: 1,
-    settings: initialSettings,
-    articles: [], history: {}, lastRefreshedAt: null,
-  })), settings);
+  // 每个标签页只种一次受控数据：刷新时沿用页面自己写下的设置，才能验证开合偏好等持久化
+  await page.addInitScript((initialSettings) => {
+    if (sessionStorage.getItem("ai-news:seeded") === "1") return;
+    sessionStorage.setItem("ai-news:seeded", "1");
+    localStorage.setItem("ai-daily:v1", JSON.stringify({
+      version: 1,
+      settings: initialSettings,
+      articles: [], history: {}, lastRefreshedAt: null,
+    }));
+  }, settings);
   await page.route("https://daily.juya.uk/rss.xml", (route) => route.fulfill({ status: 200, contentType: "application/xml", headers: { "access-control-allow-origin": "*" }, body: feed }));
   await page.route("**/*", (route) => route.request().resourceType() === "image" && !route.request().url().startsWith(url)
     ? route.fulfill({ status: 200, contentType: "image/webp", body: image }) : route.fallback());
@@ -169,41 +242,8 @@ try {
   const grid = page.locator("[data-issue-calendar] .issue-calendar-grid > *");
   assert.equal(await grid.count(), 35, "September 2026 spans five Monday-first weeks");
   // 排版对齐：年月标题居中，左右箭头与标题同轴，星期与日期列对齐，数字在圆内居中
-  const layout = await page.evaluate(() => {
-    const centre = (element) => { const box = element.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; };
-    const edges = (element) => { const box = element.getBoundingClientRect(); return { left: box.left, right: box.right }; };
-    const card = centre(document.querySelector("[data-issue-widget-frame]"));
-    const titleNode = document.querySelector("[data-calendar-title]");
-    const title = centre(titleNode);
-    const titleEdges = edges(titleNode);
-    const prev = centre(document.querySelector("[data-calendar-prev]"));
-    const prevEdges = edges(document.querySelector("[data-calendar-prev]"));
-    const next = centre(document.querySelector("[data-calendar-next]"));
-    const nextEdges = edges(document.querySelector("[data-calendar-next]"));
-    const weekdays = [...document.querySelectorAll(".issue-calendar-weekdays span")].map((node) => centre(node).x);
-    const day = (date) => document.querySelector(`[data-date="${date}"]`);
-    const digit = (date) => {
-      const range = document.createRange();
-      range.selectNodeContents(day(date));
-      const text = range.getBoundingClientRect();
-      return { x: text.left + text.width / 2, y: text.top + text.height / 2 };
-    };
-    const box = (date) => centre(day(date));
-    return {
-      titleOffset: title.x - card.x,
-      arrowRows: [prev.y - title.y, next.y - title.y],
-      arrowGaps: [titleEdges.left - prevEdges.right, nextEdges.left - titleEdges.right],
-      columnOffsets: [box("2026-09-01").x - weekdays[1], box("2026-09-06").x - weekdays[6]],
-      todayDigit: { x: digit("2026-09-02").x - box("2026-09-02").x, y: digit("2026-09-02").y - box("2026-09-02").y },
-      currentDigit: { x: digit("2026-09-01").x - box("2026-09-01").x, y: digit("2026-09-01").y - box("2026-09-01").y },
-    };
-  });
-  assert.ok(Math.abs(layout.titleOffset) <= 1, `the month title is centred in the card: ${layout.titleOffset}`);
-  assert.ok(layout.arrowRows.every((offset) => Math.abs(offset) <= 1), `the arrows share the title's row: ${layout.arrowRows}`);
-  assert.ok(layout.arrowGaps.every((gap) => gap > 0) && Math.abs(layout.arrowGaps[0] - layout.arrowGaps[1]) <= 1, `the arrows keep equal space on both sides of the title: ${layout.arrowGaps}`);
-  assert.ok(layout.columnOffsets.every((offset) => Math.abs(offset) <= 1), `weekday labels line up with the date columns: ${layout.columnOffsets}`);
-  assert.ok(Math.abs(layout.todayDigit.x) <= 1 && Math.abs(layout.todayDigit.y) <= 1, `the digit is centred in the solid circle: ${JSON.stringify(layout.todayDigit)}`);
-  assert.ok(Math.abs(layout.currentDigit.x) <= 1 && Math.abs(layout.currentDigit.y) <= 1, `the digit is centred in the outline circle: ${JSON.stringify(layout.currentDigit)}`);
+  const layout = await widgetLayout(page);
+  assertCentred(layout, "in the card");
   await page.locator("[data-calendar-title]").click();
   assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年9月", "clicking the month title does not page");
   assert.equal(page.url().includes("#/issue/"), true, "clicking the month title does not navigate");
@@ -311,6 +351,7 @@ try {
   await page.locator("[data-widget-collapse]").click();
   await page.locator("[data-issue-widget-capsule]").waitFor();
   assert.equal(await widget.getAttribute("data-expanded"), "false");
+  await page.locator("[data-issue-widget-frame]").waitFor({ state: "hidden" });
   assert.equal(await page.locator("[data-issue-widget-frame]").isVisible(), false, "collapsing hides the card");
   const capsule = await widgetBox(page, "[data-issue-widget-capsule]");
   assert.equal(capsule.right, scrolled.right, "the capsule keeps the same right anchor");
@@ -516,30 +557,233 @@ try {
   await juyaPage.screenshot({ path: resolve(output, "1280-juya-folio-reader.png"), fullPage: false, animations: "disabled" });
   await juya.context.close();
 
-  // ---- 窄屏：右侧空间不足，先给三点入口 ----
+  // ---- 窄屏与减少动态效果：右侧空间不足，只留三点入口 ----
   const narrow = await controlledPage(browser, {
     now: "2026-09-02T04:00:00Z",
     viewport: { width: 390, height: 844 },
     reducedMotion: "reduce",
   });
   const narrowPage = narrow.page;
+  const narrowWidget = narrowPage.locator("[data-issue-widget]");
+  const narrowFrame = narrowPage.locator("[data-issue-widget-frame]");
   await openIssue(narrowPage, "2026-09-02");
   await narrowPage.locator("[data-issue-widget-capsule]").waitFor();
-  assert.equal(await narrowPage.locator("[data-issue-widget]").getAttribute("data-expanded"), "false", "a narrow page starts from the three-dot entry");
-  assert.equal(await narrowPage.locator("[data-issue-widget-frame]").isVisible(), false, "no card covers the body by default");
+  assert.equal(await narrowWidget.getAttribute("data-expanded"), "false", "a narrow page starts from the three-dot entry");
+  assert.equal(await narrowWidget.getAttribute("data-space"), "narrow", "a 390px page measures the right gutter as insufficient");
+  assert.equal(await narrowFrame.isVisible(), false, "no card covers the body by default");
   assert.equal(await narrowPage.locator("[data-reader-column]").isVisible(), true, "the body stays visible");
   const narrowCapsule = await narrowPage.locator("[data-issue-widget-capsule]").boundingBox();
   assert.ok(narrowCapsule.x + narrowCapsule.width <= 390, "the capsule stays inside the viewport");
   assert.ok(await narrowPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the widget adds no horizontal overflow on narrow screens");
   await narrowPage.screenshot({ path: resolve(output, "390-collapsed-reader.png"), fullPage: false, animations: "disabled" });
+
+  // 减少动态效果：全局规则关掉过渡，开合瞬时完成，卡片也不缩放
+  const reduced = await narrowFrame.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { transform: style.transform, duration: style.transitionDuration, property: style.transitionProperty };
+  });
+  assert.equal(reduced.property, "none", "reduced motion turns off the open/close transition");
+  assert.equal(reduced.duration, "0s", "reduced motion drops the open/close duration");
+  assert.equal(reduced.transform, "none", "the collapsed card does not scale under reduced motion");
+
+  // 卡片收起时工具栏照常可操作
+  const favorite = narrowPage.getByRole("button", { name: "收藏" });
+  await favorite.click();
+  assert.equal(await favorite.getAttribute("aria-pressed"), "true", "the reading toolbar stays operable while the card is collapsed");
+  await favorite.click();
+  assert.equal(await favorite.getAttribute("aria-pressed"), "false", "the reading toolbar keeps its own state");
+
+  // 点三点：从右上角临时展开，可覆盖部分正文
   await narrowPage.locator("[data-issue-widget-capsule]").click();
-  await narrowPage.locator("[data-issue-widget-frame]").waitFor();
+  await narrowFrame.waitFor();
+  assert.equal(await narrowWidget.getAttribute("data-expanded"), "true", "the three-dot capsule expands the card");
   assert.equal(await narrowPage.locator("[data-calendar-title]").innerText(), "2026年9月");
+  const narrowColumn = await narrowPage.locator("[data-reader-column]").boundingBox();
+  const narrowCard = await narrowFrame.boundingBox();
+  assert.ok(narrowCard.x < narrowColumn.x + narrowColumn.width, "the temporarily expanded card may cover part of the body");
+  assert.ok(await narrowPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the expanded card adds no horizontal overflow");
   await narrowPage.screenshot({ path: resolve(output, "390-expanded-reader.png"), fullPage: false, animations: "disabled" });
+
+  // 点浮窗外收回，且不改写宽屏偏好
+  const beforeDismiss = await narrowPage.evaluate(() => ({
+    scroll: window.scrollY,
+    column: Math.round(document.querySelector("[data-reader-column]").getBoundingClientRect().x),
+  }));
+  await narrowPage.mouse.click(40, 500);
+  await narrowFrame.waitFor({ state: "hidden" });
+  assert.equal(await narrowWidget.getAttribute("data-expanded"), "false", "clicking outside the card collapses it");
+  const afterDismiss = await narrowPage.evaluate(() => ({
+    scroll: window.scrollY,
+    column: Math.round(document.querySelector("[data-reader-column]").getBoundingClientRect().x),
+  }));
+  assert.deepEqual(afterDismiss, beforeDismiss, "dismissing the card neither scrolls nor moves the body");
+  assert.equal(await narrowPage.evaluate(() => JSON.parse(localStorage.getItem("ai-daily:v1")).settings.issueWidgetExpanded ?? null), null, "a temporary expand never writes the wide preference");
+
+  // 收起按钮收回，焦点转到同一锚点的三点胶囊
+  await narrowPage.locator("[data-issue-widget-capsule]").click();
+  await narrowFrame.waitFor();
+  await narrowPage.locator("[data-widget-collapse]").click();
+  await narrowFrame.waitFor({ state: "hidden" });
+  assert.equal(await narrowWidget.getAttribute("data-expanded"), "false", "the collapse button closes the card");
+  assert.equal(await narrowPage.evaluate(() => document.activeElement?.hasAttribute("data-issue-widget-capsule") ?? false), true, "collapsing hands the keyboard focus to the three-dot capsule");
+
+  // 成功换期收回：从日历点另一期后不再挡住新一期
+  await narrowPage.locator("[data-issue-widget-capsule]").click();
+  await narrowFrame.waitFor();
+  await selectDate(narrowPage, "2026-09-01", guidOf("2026-09-01"));
+  await narrowFrame.waitFor({ state: "hidden" });
+  assert.equal(await narrowWidget.getAttribute("data-expanded"), "false", "a successful issue switch collapses the temporary card");
+  assert.equal(await narrowPage.locator("[data-issue-widget-capsule]").isVisible(), true, "the three-dot entry takes over after the switch");
+
+  // 窄屏排版：图标、标题、箭头、星期与数字都对得上
+  await narrowPage.locator("[data-issue-widget-capsule]").click();
+  await narrowFrame.waitFor();
+  assert.equal(await narrowPage.locator("[data-calendar-title]").innerText(), "2026年9月", "the browsed month survives the switch");
+  await settle(narrowPage);
+  const narrowLayout = await widgetLayout(narrowPage);
+  assertCentred(narrowLayout, "at 390px");
+  assert.equal(narrowLayout.motion.transform, "none", "the open card carries no scale under reduced motion");
+
+  // 收起与展开共用右上角锚点
+  await narrowPage.locator("[data-widget-collapse]").click();
+  await narrowFrame.waitFor({ state: "hidden" });
+  const narrowCapsuleLayout = await widgetLayout(narrowPage);
+  assert.ok(narrowCapsuleLayout.capsuleAnchor, "the three-dot capsule is present after collapsing");
+  assert.equal(Math.round(narrowCapsuleLayout.capsuleAnchor.x), Math.round(narrowLayout.cardAnchor.x), "the capsule keeps the card's right anchor at 390px");
+  assert.equal(Math.round(narrowCapsuleLayout.capsuleAnchor.y), Math.round(narrowLayout.cardAnchor.y), "the capsule keeps the card's top anchor at 390px");
+  assert.ok(narrowCapsuleLayout.capsuleIcon && Math.abs(narrowCapsuleLayout.capsuleIcon.x) <= 1 && Math.abs(narrowCapsuleLayout.capsuleIcon.y) <= 1, `the three-dot icon is centred in the capsule at 390px: ${JSON.stringify(narrowCapsuleLayout.capsuleIcon)}`);
   await narrow.context.close();
 
+  // ---- 宽屏减少动态效果：开合瞬时完成，正文与浮窗都不跳动 ----
+  const calm = await controlledPage(browser, {
+    now: "2026-09-02T04:00:00Z",
+    reducedMotion: "reduce",
+  });
+  const calmPage = calm.page;
+  const calmWidget = calmPage.locator("[data-issue-widget]");
+  const calmFrame = calmPage.locator("[data-issue-widget-frame]");
+  await openIssue(calmPage, "2026-09-02");
+  await calmFrame.waitFor();
+  assert.equal(await calmWidget.getAttribute("data-space"), "wide", "a 1280px page still leaves enough gutter under reduced motion");
+  assert.equal(await calmWidget.getAttribute("data-expanded"), "true", "reduced motion keeps the default open state");
+  const calmMotion = await calmFrame.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { property: style.transitionProperty, duration: style.transitionDuration, transform: style.transform };
+  });
+  assert.equal(calmMotion.property, "none", "reduced motion turns off the wide open/close transition");
+  assert.equal(calmMotion.duration, "0s", "reduced motion drops the wide open/close duration");
+  assert.equal(calmMotion.transform, "none", "the open card carries no scale under reduced motion");
+  const calmColumn = await calmPage.evaluate(() => Math.round(document.querySelector("[data-reader-column]").getBoundingClientRect().x));
+  await calmPage.evaluate(() => window.scrollTo(0, 240));
+  const calmScroll = await calmPage.evaluate(() => window.scrollY);
+
+  await calmPage.locator("[data-widget-collapse]").click();
+  await calmFrame.waitFor({ state: "hidden" });
+  assert.equal(await calmFrame.evaluate((node) => getComputedStyle(node).transform), "none", "the hidden card keeps no scale under reduced motion");
+  await calmPage.locator("[data-issue-widget-capsule]").click();
+  await calmFrame.waitFor();
+  const calmAfter = await calmPage.evaluate(() => ({
+    scroll: window.scrollY,
+    column: Math.round(document.querySelector("[data-reader-column]").getBoundingClientRect().x),
+  }));
+  assert.deepEqual(calmAfter, { scroll: calmScroll, column: calmColumn }, "opening and closing neither scrolls nor moves the body");
+  const calmLayout = await widgetLayout(calmPage);
+  assertCentred(calmLayout, "under reduced motion");
+  assert.equal(Math.round(calmLayout.cardAnchor.x), 1280 - 12, "the card keeps the right inset after a reduced-motion open/close");
+  await calmPage.screenshot({ path: resolve(output, "1280-reduced-motion.png"), fullPage: false, animations: "disabled" });
+  await calm.context.close();
+
+  // ---- 宽屏开合偏好：换期与刷新都记得，缩放与缩窄窗口不改写 ----
+  const preference = await controlledPage(browser, { now: "2026-09-02T04:00:00Z" });
+  const prefPage = preference.page;
+  const prefWidget = prefPage.locator("[data-issue-widget]");
+  const prefFrame = prefPage.locator("[data-issue-widget-frame]");
+  const savedPreference = () => prefPage.evaluate(() => JSON.parse(localStorage.getItem("ai-daily:v1")).settings.issueWidgetExpanded ?? null);
+
+  await openIssue(prefPage, "2026-09-02");
+  await prefFrame.waitFor();
+  await settle(prefPage);
+  assert.equal(await prefWidget.getAttribute("data-space"), "wide", "a 1280px reading page leaves enough right gutter");
+  assert.equal(await prefWidget.getAttribute("data-expanded"), "true", "a first read opens the card without a saved preference");
+  assert.equal(Math.round((await widgetLayout(prefPage)).cardAnchor.x), 1280 - 12, "the open card keeps the right inset");
+
+  // 收起写入偏好，换期后仍收起
+  await prefPage.locator("[data-widget-collapse]").click();
+  await prefFrame.waitFor({ state: "hidden" });
+  await prefPage.waitForFunction(() => JSON.parse(localStorage.getItem("ai-daily:v1")).settings.issueWidgetExpanded === false);
+  assert.equal(await savedPreference(), false, "collapsing the card saves the wide preference");
+  await prefPage.evaluate(() => { window.location.hash = "#/"; });
+  await prefPage.locator('article[role="button"]').first().waitFor();
+  await openIssue(prefPage, "2026-09-01");
+  await prefFrame.waitFor({ state: "hidden" });
+  assert.equal(await prefWidget.getAttribute("data-expanded"), "false", "the collapsed preference survives switching issues");
+
+  // 手动展开，刷新后仍展开，并使用阅读页统一的动效
+  await prefPage.locator("[data-issue-widget-capsule]").click();
+  await prefFrame.waitFor();
+  await prefPage.waitForFunction(() => JSON.parse(localStorage.getItem("ai-daily:v1")).settings.issueWidgetExpanded === true);
+  const motion = await widgetLayout(prefPage);
+  // 计算样式会把 --ease-out 的 .23 补成 0.23，比较前先把两边写成同一种小数格式
+  const eased = (value) => value.replace(/0\.(\d)/g, ".$1");
+  assert.match(motion.motion.duration, /0\.16s/, "open and close keep the reading page's 160ms rhythm");
+  assert.ok(eased(motion.motion.easing).startsWith(eased(motion.easingToken)), `open and close use the reading page's shared easing: ${motion.motion.easing} vs ${motion.easingToken}`);
+  await prefPage.reload();
+  await prefFrame.waitFor();
+  assert.equal(await prefWidget.getAttribute("data-expanded"), "true", "the open preference survives a refresh");
+
+  // 正文放大到右侧放不下：改为三点入口，浮窗尺寸与排版不受缩放影响
+  await prefPage.getByRole("button", { name: "放大", exact: true }).click();
+  await prefPage.waitForFunction(() => document.querySelector("[data-issue-widget]").dataset.space === "narrow");
+  await prefFrame.waitFor({ state: "hidden" });
+  assert.equal(await prefWidget.getAttribute("data-expanded"), "false", "a zoomed body collapses the card when the gutter no longer fits");
+  await prefPage.locator("[data-issue-widget-capsule]").click();
+  await prefFrame.waitFor();
+  await settle(prefPage);
+  assert.equal(Math.round((await prefFrame.boundingBox()).width), 224, "the widget keeps its own size when the body is zoomed");
+  const zoomedLayout = await widgetLayout(prefPage);
+  assertCentred(zoomedLayout, "after zooming the body");
+  await prefPage.locator("[data-widget-collapse]").click();
+  await prefFrame.waitFor({ state: "hidden" });
+  const zoomedCapsule = await widgetLayout(prefPage);
+  assert.ok(zoomedCapsule.capsuleIcon && Math.abs(zoomedCapsule.capsuleIcon.x) <= 1 && Math.abs(zoomedCapsule.capsuleIcon.y) <= 1, `the three-dot icon is centred in the capsule after zooming the body: ${JSON.stringify(zoomedCapsule.capsuleIcon)}`);
+  assert.ok(zoomedCapsule.capsuleAnchor, "the three-dot capsule is present after zooming the body");
+  assert.equal(Math.round(zoomedCapsule.capsuleAnchor.x), Math.round(zoomedLayout.cardAnchor.x), "the capsule keeps the card's right anchor after zooming the body");
+  assert.equal(Math.round(zoomedCapsule.capsuleAnchor.y), Math.round(zoomedLayout.cardAnchor.y), "the capsule keeps the card's top anchor after zooming the body");
+  await prefPage.getByRole("button", { name: "重置为 100%" }).click();
+  await prefPage.waitForFunction(() => document.querySelector("[data-issue-widget]").dataset.space === "wide");
+  assert.equal(await prefWidget.getAttribute("data-expanded"), "true", "back at 100% the saved open preference returns");
+  assert.equal(await savedPreference(), true, "zooming and zooming back never rewrite the wide preference");
+  await prefPage.screenshot({ path: resolve(output, "1280-zoomed-body.png"), fullPage: false, animations: "disabled" });
+
+  // 缩窄窗口：仍然优先保留正文；临时展开后回到宽屏，恢复原本的收起偏好
+  await prefPage.locator("[data-widget-collapse]").click();
+  await prefFrame.waitFor({ state: "hidden" });
+  await prefPage.setViewportSize({ width: 900, height: 900 });
+  await prefPage.waitForFunction(() => document.querySelector("[data-issue-widget]").dataset.space === "narrow");
+  assert.equal(await prefWidget.getAttribute("data-expanded"), "false", "narrowing the window keeps the body free");
+  assert.ok(await prefPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the narrowed page has no horizontal overflow");
+  await prefPage.locator("[data-issue-widget-capsule]").click();
+  await prefFrame.waitFor();
+  assert.equal(await prefWidget.getAttribute("data-expanded"), "true", "the three-dot capsule still opens the card on a narrowed window");
+  await prefPage.setViewportSize({ width: 1280, height: 900 });
+  await prefPage.waitForFunction(() => document.querySelector("[data-issue-widget]").dataset.space === "wide");
+  await prefFrame.waitFor({ state: "hidden" });
+  assert.equal(await prefWidget.getAttribute("data-expanded"), "false", "returning to the wide window restores the collapsed preference");
+  assert.equal(await savedPreference(), false, "a temporary expand never rewrites the wide preference");
+  await prefPage.screenshot({ path: resolve(output, "1280-preference-collapsed.png"), fullPage: false, animations: "disabled" });
+
+  // 同一浏览器里的宽屏偏好也允许是展开
+  await prefPage.locator("[data-issue-widget-capsule]").click();
+  await prefFrame.waitFor();
+  await prefPage.setViewportSize({ width: 900, height: 900 });
+  await prefPage.waitForFunction(() => document.querySelector("[data-issue-widget]").dataset.space === "narrow");
+  await prefPage.setViewportSize({ width: 1280, height: 900 });
+  await prefPage.waitForFunction(() => document.querySelector("[data-issue-widget]").dataset.space === "wide");
+  assert.equal(await prefWidget.getAttribute("data-expanded"), "true", "returning to the wide window restores the open preference");
+  await preference.context.close();
+
   assert.deepEqual(pageErrors, [], "the reading pages report no errors");
-  console.log(`PASS reading widget, month calendar, date states, issue switching, generic appearance, month paging, empty months, month boundaries, browsed-month retention and cross-timezone issues; evidence: ${output}`);
+  console.log(`PASS reading widget, month calendar, date states, issue switching, generic appearance, month paging, empty months, month boundaries, browsed-month retention, cross-timezone issues, narrow and zoomed layouts, wide open/close preference and reduced motion; evidence: ${output}`);
 } finally {
   await browser.close();
   await new Promise((next) => server.close(next));

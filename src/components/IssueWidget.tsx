@@ -1,4 +1,14 @@
-import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
+import {
+	createContext,
+	useCallback,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	type CSSProperties,
+	type ReactNode,
+} from "react";
 import { Ellipsis, Minimize2 } from "lucide-react";
 import {
 	READER_COLUMN_SELECTOR,
@@ -7,6 +17,15 @@ import {
 	stickyHeaderBottom,
 	readingColumnRight,
 } from "../lib/readerLayout";
+import {
+	collapseTemporary,
+	fitWidget,
+	toggleWidget,
+	widgetExpanded,
+	type WidgetFit,
+	type WidgetSpace,
+} from "../lib/issueWidget";
+import { useAppStore } from "../stores/useAppStore";
 import "../styles/issue-widget.css";
 
 /** 浮窗宽度、贴边距离与吸顶栏下方的间距。前两个同时注入 CSS 自定义属性，
@@ -22,6 +41,15 @@ function fitsRightGutter(available: number): boolean {
 	return available >= WIDTH + INSET + GUTTER_CLEARANCE;
 }
 
+const NOTHING = (): void => {};
+
+/** 成功换期后通知浮窗收回临时展开；没有浮窗时（单独渲染日历）不做任何事 */
+const AfterSwitch = createContext<(() => void) | null>(null);
+
+export function useIssueWidgetAfterSwitch(): () => void {
+	return useContext(AfterSwitch) ?? NOTHING;
+}
+
 interface Props {
 	/** 浮窗的无障碍名称，例如「期号日历」 */
 	label: string;
@@ -30,15 +58,25 @@ interface Props {
 
 /** 阅读页小组件浮窗：随视口固定，锚在双层吸顶栏下方的右上角。
  *  展开态是承载小组件的圆角卡片，收起态是同一锚点上的三点胶囊。
- *  首次进入按右侧留白决定开合；读者手动开合后以手动结果为准（含空间不足时的临时展开）。
+ *  空间足够时按读者持久化的开合偏好显示，第一次默认展开；空间不足时只留三点入口，
+ *  读者主动展开的部分正文可以被暂时覆盖，收起按钮、点浮窗外或成功换期都会收回。
  *  卡片收起时只隐藏不卸载：重新展开、换期时的月份与小组件状态都留在原处。 */
 export function IssueWidget({ label, children }: Props): JSX.Element {
 	/** 吸顶栏底部位置；量到之前按 0 排，useLayoutEffect 保证首帧就已是量好的值 */
 	const [top, setTop] = useState<number | null>(null);
-	/** 右侧留白是否足够展开；null 表示还没量过 */
-	const [fits, setFits] = useState<boolean | null>(null);
-	/** 读者手动开合的结果；null 表示还没动过，跟随可用空间 */
-	const [manual, setManual] = useState<boolean | null>(null);
+	const [fit, setFit] = useState<WidgetFit>({
+		space: "unknown",
+		temporary: false,
+	});
+	const preference = useAppStore((s) => s.settings.issueWidgetExpanded);
+	const updateSettings = useAppStore((s) => s.updateSettings);
+
+	const root = useRef<HTMLDivElement>(null);
+	const capsule = useRef<HTMLButtonElement>(null);
+	/** 收起后要把焦点交还给胶囊（卡片随即不可见，焦点不能留在里面） */
+	const handOffFocus = useRef(false);
+
+	const expanded = widgetExpanded(fit, preference);
 
 	// 依赖 children：换期后阅读页的栏宽可能不同，每次重渲染都重新贴当前列元素量一次
 	useLayoutEffect(() => {
@@ -49,7 +87,10 @@ export function IssueWidget({ label, children }: Props): JSX.Element {
 			const headerBottom = stickyHeaderBottom();
 			if (headerBottom !== null) setTop(headerBottom);
 			const columnRight = readingColumnRight() ?? window.innerWidth;
-			setFits(fitsRightGutter(window.innerWidth - columnRight));
+			const space: WidgetSpace = fitsRightGutter(window.innerWidth - columnRight)
+				? "wide"
+				: "narrow";
+			setFit((current) => fitWidget(current, space));
 		};
 		measure();
 		const resize = new ResizeObserver(measure);
@@ -67,7 +108,42 @@ export function IssueWidget({ label, children }: Props): JSX.Element {
 		};
 	}, [children]);
 
-	const expanded = manual ?? fits ?? true;
+	// 空间不足时点浮窗外收回：临时展开是为了随手看一眼，不该一直盖着正文。
+	// 宽屏的展开是读者的持久偏好，点正文不会让它消失。
+	useEffect(() => {
+		if (fit.space !== "narrow" || !expanded) return;
+		const dismiss = (event: PointerEvent): void => {
+			if (root.current?.contains(event.target as Node)) return;
+			setFit((current) => collapseTemporary(current));
+		};
+		document.addEventListener("pointerdown", dismiss);
+		return () => document.removeEventListener("pointerdown", dismiss);
+	}, [expanded, fit.space]);
+
+	// 收起按钮把卡片藏起来后，键盘焦点转到同一锚点的三点胶囊，继续可用
+	useLayoutEffect(() => {
+		if (expanded || !handOffFocus.current) return;
+		handOffFocus.current = false;
+		capsule.current?.focus();
+	}, [expanded]);
+
+	const collapseAfterSwitch = useCallback((): void => {
+		setFit((current) => collapseTemporary(current));
+	}, []);
+
+	const toggle = (): void => {
+		const next = toggleWidget(fit, preference);
+		setFit(next.fit);
+		if (next.preference !== preference) {
+			updateSettings({ issueWidgetExpanded: next.preference });
+		}
+	};
+
+	const collapse = (): void => {
+		handOffFocus.current = true;
+		toggle();
+	};
+
 	const style = {
 		top: (top ?? 0) + HEADER_GAP,
 		"--issue-widget-width": `${WIDTH}px`,
@@ -76,39 +152,45 @@ export function IssueWidget({ label, children }: Props): JSX.Element {
 
 	return (
 		<div
+			ref={root}
 			className="issue-widget"
 			data-issue-widget=""
 			data-expanded={expanded ? "true" : "false"}
+			data-space={fit.space}
 			style={style}
 		>
-			<div
-				className="issue-widget-frame rounded-card border border-border bg-card shadow-sm"
-				data-issue-widget-frame=""
-				role="group"
-				aria-label={label}
-				hidden={!expanded}
-			>
-				<div className="issue-widget-chrome">
-					<button
-						type="button"
-						data-widget-collapse=""
-						aria-label={`收起${label}`}
-						title={`收起${label}`}
-						onClick={() => setManual(false)}
-					>
-						<Minimize2 size={14} aria-hidden="true" />
-					</button>
+			<AfterSwitch.Provider value={collapseAfterSwitch}>
+				<div
+					className="issue-widget-frame rounded-card border border-border bg-card shadow-sm"
+					data-issue-widget-frame=""
+					role="group"
+					aria-label={label}
+					// 收起态只是隐藏：日历保持挂载，但焦点与读屏都不能进去
+					inert={!expanded}
+				>
+					<div className="issue-widget-chrome">
+						<button
+							type="button"
+							data-widget-collapse=""
+							aria-label={`收起${label}`}
+							title={`收起${label}`}
+							onClick={collapse}
+						>
+							<Minimize2 size={14} aria-hidden="true" />
+						</button>
+					</div>
+					<div className="issue-widget-body">{children}</div>
 				</div>
-				<div className="issue-widget-body">{children}</div>
-			</div>
+			</AfterSwitch.Provider>
 			{!expanded && (
 				<button
+					ref={capsule}
 					type="button"
 					className="issue-widget-capsule rounded-full border border-border bg-card shadow-sm"
 					data-issue-widget-capsule=""
 					aria-label={`展开${label}`}
 					title={`展开${label}`}
-					onClick={() => setManual(true)}
+					onClick={toggle}
 				>
 					<Ellipsis size={16} aria-hidden="true" />
 				</button>
