@@ -86,7 +86,7 @@ function EditorialIssue({ article, issue, onOpenLink, variantId }: JuyaIssueProp
 		: "";
 	return (
 		<div className={`juya-root ${VARIANT_CLASS}`} data-juya-variant={variantId}>
-			<div className="juya-issue">
+			<div className="juya-issue" data-reader-column>
 				<header className="juya-masthead">
 					<h1>{issue.heading || article.title}</h1>
 					{Number.isFinite(date.getTime()) && (

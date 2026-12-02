@@ -125,7 +125,7 @@ export function ReaderView({ article }: Props): JSX.Element {
 						onOpenLink={(href) => openExternal(href)}
 					/>
 				) : (
-					<div className="reader-body mx-auto max-w-3xl px-6 py-8">
+					<div className="reader-body mx-auto max-w-3xl px-6 py-8" data-reader-column>
 						{categories.length > 0 &&
 							categories[0] !== "未分类" && (
 								<div className="mb-4 flex flex-wrap gap-1">

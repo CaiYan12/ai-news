@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef } from "react";
 import type { JuyaEntry, JuyaIssue, JuyaOverviewEntry } from "../parseJuyaIssue";
+import { stickyHeaderBottom } from "../../lib/readerLayout";
 
 export function IssueFooter({ footer }: { footer: JuyaIssue["footer"] }): JSX.Element | null {
 	if (!footer) return null;
@@ -143,9 +144,8 @@ export function EntrySplit({
 function scrollToEntry(targetId: string): (() => void) | undefined {
 	const heading = document.getElementById(targetId);
 	if (!heading) return;
-	const header = document.querySelector("[data-reader-header]");
 	const scrollBelowHeader = (behavior: ScrollBehavior) => {
-		const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
+		const headerBottom = stickyHeaderBottom() ?? 0;
 		window.scrollBy({
 			top: heading.getBoundingClientRect().top - headerBottom - 12,
 			behavior,

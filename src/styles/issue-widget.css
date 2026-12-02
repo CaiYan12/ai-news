@@ -1,0 +1,162 @@
+/* ---- 阅读页小组件浮窗 + 期号日历 ----
+   边界：.issue-widget 负责固定位置、开合与承载；.issue-calendar 负责月份、日期状态和换期。
+   外观只读通用主题 token（--t-*），不引用任何橘鸦定制风格的选择器，因此启用定制风格时外观不变。
+   每套风格的后续定制应分别覆盖这两层，未覆盖的部分继续继承这里的默认值。 */
+
+.issue-widget {
+  /* 尺寸与贴边由组件注入，JS 判断右侧留白时使用同一组数值 */
+  --issue-widget-width: 224px;
+  --issue-widget-inset: 12px;
+  position: fixed;
+  z-index: 30;
+  right: var(--issue-widget-inset);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* 展开态：卡片底、细边框和轻阴影与内容缩放控件同源，由组件上的 bg-card /
+   border-border / shadow-sm 提供，这里只补浮窗自己的尺寸与排版。 */
+.issue-widget-frame {
+  width: var(--issue-widget-width);
+  color: var(--t-text);
+}
+
+/* 浮窗自身的标题行：目前只承载收起按钮，后续小组件共用同一右上角锚点 */
+.issue-widget-chrome {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 4px 0;
+}
+
+/* 圆钮基态：外框层与日历层各写一条，后续风格可以只覆盖其中一层 */
+.issue-widget-chrome button,
+.issue-calendar-nav {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  color: var(--t-text-secondary);
+}
+
+.issue-widget-chrome button:hover {
+  background: var(--t-chip);
+  color: var(--t-text);
+}
+
+.issue-calendar-nav:hover:not(:disabled) {
+  background: var(--t-chip);
+  color: var(--t-text);
+}
+
+/* 收起态：同一右上角锚点上的三点胶囊，点整个胶囊展开 */
+.issue-widget-capsule {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 26px;
+  color: var(--t-text-secondary);
+}
+
+.issue-widget-capsule:hover {
+  background: var(--t-chip);
+  color: var(--t-text);
+}
+
+.issue-calendar {
+  padding: 2px 10px 10px;
+}
+
+.issue-calendar-head {
+  display: grid;
+  grid-template-columns: 22px 1fr 22px;
+  align-items: center;
+  gap: 4px;
+}
+
+.issue-calendar-title {
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--t-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-calendar-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.issue-calendar-weekdays,
+.issue-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  justify-items: center;
+}
+
+.issue-calendar-weekdays {
+  margin-top: 6px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--t-text-secondary);
+}
+
+.issue-calendar-grid {
+  row-gap: 2px;
+  margin-top: 2px;
+}
+
+.issue-calendar-day,
+.issue-calendar-blank {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+}
+
+.issue-calendar-day {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--t-accent);
+  font-size: 12px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 只有「其他可打开的期号日期」在悬停时加深底色：
+   今天和正在阅读的期号日期已经有自己的外观，不要再叠一层 hover */
+button.issue-calendar-day[data-state="available"]:hover {
+  background: var(--t-chip);
+}
+
+/* 无可用期号的日期：灰字、透明底、无描边、不可点击 */
+.issue-calendar-day[data-state="unavailable"] {
+  color: var(--t-text-secondary);
+  cursor: default;
+}
+
+/* 今天与正在阅读的期号日期重合时，今天优先 */
+.issue-calendar-day[data-state="today-open"],
+.issue-calendar-day[data-state="today-closed"] {
+  background: var(--t-accent);
+  color: var(--t-on-accent);
+  font-weight: 600;
+}
+
+.issue-calendar-day[data-state="today-closed"] {
+  background: var(--t-text-secondary);
+}
+
+
+.issue-calendar-day[data-state="current"] {
+  border-color: var(--t-accent);
+  color: var(--t-accent);
+}
+
+/* 收起时卡片只是隐藏：日历保持挂载，重新展开仍停在最近浏览的月份 */
+.issue-widget-frame[hidden] {
+  display: none;
+}

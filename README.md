@@ -4,7 +4,7 @@
 
 ## 本地运行与检查
 
-使用 Node.js 24 和 `package.json` 指定的 pnpm 10.26.2。以下 PowerShell 命令从独立仓库根目录运行，安装使用锁文件：
+使用 Node.js 24 和 `package.json` 指定的 pnpm。在仓库根目录运行 `pnpm --version`，确认实际版本与 `packageManager` 一致后再安装依赖。验证缓存恢复时使用临时目录，保留工作区现有的 `node_modules`。
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -13,7 +13,7 @@ pnpm build
 pnpm exec vite preview --host 127.0.0.1 --port 4322
 ```
 
-预览地址为 `http://127.0.0.1:4322/ai-news/`；停止预览用 Ctrl+C。开发服务器使用 `pnpm dev`。生产构建在 `dist/`，公共路径由 `vite.config.ts` 配置。脚本的完整清单以 `package.json` 为准。
+预览地址为 `http://127.0.0.1:4322/ai-news/`，按 Ctrl+C 停止。开发服务器使用 `pnpm dev`，Windows 也可双击 `start.bat`。生产构建在 `dist/`，公共路径由 `vite.config.ts` 配置。脚本的完整清单以 `package.json` 为准。
 
 首次运行浏览器检查前安装 Chromium，然后构建并执行所需检查：
 
@@ -25,6 +25,8 @@ pnpm test:compatibility
 pnpm test:feed
 pnpm test:experience
 pnpm test:motion
+pnpm test:calendar-dates
+pnpm test:calendar-widget
 pnpm test:visual
 ```
 

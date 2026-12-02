@@ -17,7 +17,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
 	const issueNo = issueNoOf(issue.heading || article.title, article.pubDate);
 	return (
 		<div className={`juya-root ${VARIANT_CLASS}`} data-juya-variant={variantId}>
-			<div className="juya-issue">
+			<div className="juya-issue" data-reader-column>
 				<header className="juya-masthead">
 					<div className="jypop-title-panel">
 						<h1>{issue.heading || article.title}</h1>

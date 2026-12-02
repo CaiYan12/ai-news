@@ -6,6 +6,26 @@ Run `pnpm install --frozen-lockfile`, `pnpm check`, and `pnpm build` first. `pnp
 
 `pnpm test:juya-folio` also exercises keyboard navigation, unresolved overview titles, source links in new tabs, late-loading images above the jump target, and a single browser Back after multiple jumps.
 
+`pnpm test:calendar-dates` runs the pure date logic of the reading-page issue calendar under Node's test runner: Juya-labelled issue dates, the device-local today, the Monday-first month grid with padded weeks, the month range shared by the device month and the collected issues, and the five date-cell states. It needs no browser or build.
+
+`pnpm test:calendar-widget` loads the production reading page in Chromium with a controlled feed, a fixed clock and `Asia/Shanghai`. It checks the floating widget below the double sticky header, the default open/collapsed decision from the right gutter, the same top-right anchor for the card and the three-dot capsule, the device-month calendar, weekday columns, padded weeks, every date-cell state and its computed colours, issue switching from the article top, and the generic appearance in both colour schemes and with a customised Juya style. It also verifies the frame reuses the zoom control's card, border and shadow, and that the widget keeps its own size when the body is zoomed. Screenshots land in `test-results/issue-calendar/`.
+
+## Theme visual regression
+
+Start with the theme, color scheme and viewport that reproduce the filter bar issue. After building, select cases with `AI_NEWS_CASE`. Separate multiple case IDs with commas.
+
+```powershell
+$env:AI_NEWS_CASE = '1280x900-synthwave-light'
+pnpm test:visual
+Remove-Item Env:AI_NEWS_CASE
+```
+
+Compare the pixels in the filter bar's top padding with `.juya-scene` visible and hidden to detect a backdrop painting over the bar. Compare the bottom of the bar with the top of `.juya-root` to detect an external gap below the divider. The visual test checks both.
+
+Pages CI runs [the cases selected in the workflow](../.github/workflows/pages.yml). For changes to theme layouts or backgrounds, run the full `pnpm test:visual` suite locally.
+
+## Historical comparison
+
 Build the explicit web baseline in a separate worktree (choose a path that does not already exist):
 
 ```powershell

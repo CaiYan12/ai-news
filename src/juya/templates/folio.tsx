@@ -87,7 +87,7 @@ function LinksBlock({
 function FolioIssue({ article, issue, onOpenLink, variantId }: JuyaIssueProps): JSX.Element {
 	return (
 		<div className="juya-root jyfolio" data-juya-variant={variantId}>
-			<div className="juya-issue">
+			<div className="juya-issue" data-reader-column>
 				<div className="juya-masthead">
 					<h1>{issue.heading || article.title}</h1>
 					<span className="juya-date-line">

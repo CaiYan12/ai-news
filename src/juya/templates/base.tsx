@@ -42,7 +42,7 @@ export function makeJuyaTemplate(opts: TemplateOptions): JuyaTemplate {
 				className={`juya-root ${variantClass}`}
 				data-juya-variant={variantId}
 			>
-				<div className="juya-issue">
+				<div className="juya-issue" data-reader-column>
 					<header className="juya-masthead">
 						<h1>{issue.heading || article.title}</h1>
 						{mastheadExtra?.(article.pubDate) ?? null}

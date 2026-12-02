@@ -56,7 +56,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
 	return (
 		<div className={`juya-root ${VARIANT_CLASS}`} data-juya-variant={variantId}>
 			<Scene dust nebula stars />
-			<div className="juya-issue">
+			<div className="juya-issue" data-reader-column>
 				<header className="juya-masthead">
 					<h1>{issue.heading || article.title}</h1>
 				</header>

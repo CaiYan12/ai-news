@@ -8,7 +8,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
 	return (
 		<div className="juya-root jyy2k" data-juya-variant={variantId}>
 			{variantId === "y2k-dark" && <Scene stars grid="horizon" />}
-			<div className="juya-issue">
+			<div className="juya-issue" data-reader-column>
 				<header className="juya-masthead">
 					<h1>{issue.heading || article.title}</h1>
 				</header>
