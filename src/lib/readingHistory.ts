@@ -12,8 +12,8 @@ function stateOf(depth: number | null): Record<string, number> | null {
 	return depth === null ? null : { [DEPTH_KEY]: depth };
 }
 
-/** 一条历史记录在阅读记录里的深度；直达链接、手改 hash 的条目没有标记 */
-export function readingDepth(state: unknown): number | null {
+/** 一条历史记录的深度；直达链接、手改 hash 的条目没有标记 */
+export function depthOf(state: unknown): number | null {
 	if (!state || typeof state !== "object") return null;
 	const depth = (state as Record<string, unknown>)[DEPTH_KEY];
 	if (typeof depth !== "number" || !Number.isInteger(depth) || depth < HOME_DEPTH)
@@ -22,13 +22,29 @@ export function readingDepth(state: unknown): number | null {
 }
 
 /** 当前这一条历史记录的深度 */
-export function currentReadingDepth(): number | null {
-	return readingDepth(window.history.state);
+export function currentDepth(): number | null {
+	return depthOf(window.history.state);
 }
 
 /** 从一层记录出发打开下一期：起点没有标记时保持没有标记，不猜自己的位置 */
 export function nextDepth(from: number | null): number | null {
 	return from === null ? null : from + 1;
+}
+
+/** 站内打开一期时这一条记录的深度：从订阅页出发是第 1 层，从另一期出发再深一层 */
+export function nextIssueDepth(fromSubscription: boolean): number | null {
+	return nextDepth(fromSubscription ? HOME_DEPTH : currentDepth());
+}
+
+/** 阅读记录的键。同一个期号可以在历史里出现多次，每一层单独记自己的位置 */
+export function readingKey(hash: string, depth: number | null): string {
+	return depth === null ? hash : `${depth}:${hash}`;
+}
+
+/** 回到订阅页要后退几步；直达链接、手改 hash 的记录没有标记，只能另写一条 */
+export function stepsToSubscription(): number | null {
+	const depth = currentDepth();
+	return depth !== null && depth > HOME_DEPTH ? depth : null;
 }
 
 /** 在当前标签新开一条阅读记录：浏览器后退会回到出发的那一层 */

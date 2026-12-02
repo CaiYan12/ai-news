@@ -1,5 +1,6 @@
 /** URL hash 路由：`#/issue/<guid>` 为详情页，其他（含空）为主页。
- *  与视图状态双向同步：进详情写 hash，浏览器前进/返回触发 hashchange 回读。 */
+ *  与视图状态双向同步：站内换页经 readingHistory 新开一条历史记录，
+ *  浏览器前进/返回触发 hashchange，再由这里读回路由。 */
 
 export type Route = { view: "home" } | { view: "issue"; guid: string };
 
