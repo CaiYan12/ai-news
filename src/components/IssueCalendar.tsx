@@ -23,7 +23,8 @@ interface Props {
 export function IssueCalendar({ article }: Props): JSX.Element {
 	const articles = useAppStore((s) => s.articles);
 	const openArticle = useAppStore((s) => s.openArticle);
-	/** 最近浏览的月份；null 表示跟随设备当月。收起再展开与换期都保留它。 */
+	/** 最近浏览的月份；null 表示跟随设备当月。收起再展开与站内换期都保留它；
+	 *  从订阅页开始新的阅读或刷新阅读页时组件重新挂载，回到设备当月。 */
 	const [browsed, setBrowsed] = useState<MonthRef | null>(null);
 
 	const today = todayKey();
