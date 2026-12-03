@@ -1,0 +1,122 @@
+/* 时钟沿日历箭头的视觉边线排版，时钟其余外观可单独覆盖。 */
+.issue-clock {
+  padding: 3px var(--issue-widget-content-edge) 8px;
+  color: var(--t-text);
+}
+
+.issue-clock-mini {
+  display: block;
+  color: var(--t-text);
+  font-size: var(--issue-clock-mini-size, 12px);
+  font-weight: 600;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+}
+
+.issue-clock-header {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--t-text-secondary);
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.issue-clock-dot {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  color: var(--t-accent);
+  background: currentColor;
+  animation: issue-clock-breathe 2.4s ease-in-out infinite;
+}
+
+.issue-widget[data-expanded="false"] .issue-clock-dot {
+  animation-play-state: paused;
+}
+
+.issue-clock-region {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.issue-clock-offset {
+  flex: none;
+  font-family: Consolas, "SFMono-Regular", Menlo, "Liberation Mono", "DejaVu Sans Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-clock-face {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.issue-clock-main {
+  font-size: var(--issue-clock-main-size, 30px);
+  font-weight: 600;
+  line-height: 0.92;
+  white-space: nowrap;
+}
+
+.issue-clock-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: var(--issue-clock-pair-size, 12.5px);
+  font-weight: 600;
+  line-height: 0.92;
+}
+
+.issue-clock-pair {
+  display: grid;
+  grid-template-columns: repeat(2, 1ch);
+  padding-inline: 0.13em;
+  text-align: center;
+}
+
+.issue-clock-main,
+.issue-clock-pair > span {
+  text-box: trim-both cap alphabetic;
+}
+
+.issue-clock-period {
+  color: var(--t-accent);
+  /* 小字在 Claude Design 浅色等主题上需要更深的同色系强调色。 */
+  color: color-mix(in srgb, var(--t-accent) 70%, var(--t-text));
+}
+
+.issue-clock-seconds {
+  color: var(--t-text-secondary);
+}
+
+@keyframes issue-clock-breathe {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(0.85);
+    box-shadow: 0 0 2px currentColor;
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+    box-shadow: 0 0 8px 1px currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-clock-dot {
+    animation: none;
+    box-shadow: none;
+  }
+}

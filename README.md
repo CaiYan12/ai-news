@@ -39,4 +39,8 @@ pnpm test:visual
 
 需求与规格进入 [本仓库 Issues](https://github.com/CaiYan12/ai-news/issues)，主站事项进入 [主站 Issues](https://github.com/CaiYan12/caiyan12.github.io/issues)。跨仓 `gh` 操作显式指定 `--repo`；分流标签、术语和 ADR 规则见 [工程约定](AGENTS.md)。代码来源、快照和资产许可见 [SOURCES.md](SOURCES.md)。
 
+开始功能票前，核对远端 `main` 并从 `origin/main` 建功能分支。现有工作区含其他改动时，使用独立工作树。逐票实现和复审沿用功能分支，发布前核对待发布提交与受测提交。
+
+关闭主规格 issue 前，勾选已经验证的验收项，记录发布 SHA、CI 链接和代表性浏览器验收证据。
+
 推送独立仓库 `main` 触发 `.github/workflows/pages.yml` 检查并部署 GitHub Pages；PR 只检查。恢复操作、已验证范围与缓存限制见 [发布与恢复](docs/deployment-and-recovery.md)；历史 SHA、CI 和线上证据见 [迁移证据](docs/migration-evidence.md)。拆仓是工程归属调整，不是性能优化的证明。

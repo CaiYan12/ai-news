@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useAppStore } from "./stores/useAppStore";
 import { TopBar } from "./components/TopBar";
 import { FilterBar } from "./components/FilterBar";
@@ -9,9 +9,35 @@ import { Footer } from "./components/Footer";
 import { BackToTop } from "./components/BackToTop";
 import { ZoomWidget } from "./components/ZoomWidget";
 import { IssueWidget } from "./components/IssueWidget";
+import { IssueClock, IssueClockHeader, IssueClockMini, useIssueClock } from "./components/IssueClock";
 import { IssueCalendar } from "./components/IssueCalendar";
 import { Toast } from "./components/Toast";
 import { useReadingPosition } from "./lib/useReadingPosition";
+
+function ReadingWidgets({
+	expanded,
+	collapseControl,
+	children,
+}: {
+	expanded: boolean;
+	collapseControl: ReactNode;
+	children: ReactNode;
+}): JSX.Element {
+	const reading = useIssueClock(expanded ? "expanded" : "paused");
+	return (
+		<>
+			<div className="issue-widget-chrome">
+				<IssueClockHeader region={reading.region} offset={reading.offset} />
+				{collapseControl}
+			</div>
+			<div className="issue-widget-body">
+				<IssueClock reading={reading} />
+				<hr className="issue-widget-divider" />
+				{children}
+			</div>
+		</>
+	);
+}
 
 /** 网页外壳：文档流滚动。顶栏（详情页连同阅读工具条）sticky 吸顶，
  *  下方按路由二选一 —— 主页（筛选条 + 期号列表）或详情页正文。
@@ -20,6 +46,7 @@ export default function App(): JSX.Element {
 	const ready = useAppStore((s) => s.ready);
 	const init = useAppStore((s) => s.init);
 	const route = useAppStore((s) => s.route);
+	const readingEntryId = useAppStore((s) => s.readingEntryId);
 	const articles = useAppStore((s) => s.articles);
 	const refreshing = useAppStore((s) => s.refreshing);
 	const back = useAppStore((s) => s.back);
@@ -29,7 +56,7 @@ export default function App(): JSX.Element {
 	}, [init]);
 
 	// 就绪后接管正文滚动：应用内打开的一期从顶部读起，浏览器后退回到离开时的位置
-	useReadingPosition(ready ? route : null);
+	useReadingPosition(readingEntryId);
 
 	if (!ready) {
 		return (
@@ -52,8 +79,12 @@ export default function App(): JSX.Element {
 					<Footer />
 					<BackToTop />
 					<ZoomWidget />
-					<IssueWidget label="期号日历">
-						<IssueCalendar article={article} />
+					<IssueWidget label="阅读小组件" readingGuid={article.guid} capsuleContent={<IssueClockMini />}>
+						{(expanded, collapseControl) => (
+							<ReadingWidgets expanded={expanded} collapseControl={collapseControl}>
+								<IssueCalendar article={article} />
+							</ReadingWidgets>
+						)}
 					</IssueWidget>
 					<SettingsDrawer />
 					<Toast />

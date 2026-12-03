@@ -1,14 +1,20 @@
-/* ---- 阅读页小组件浮窗 + 期号日历
-   边界：.issue-widget 负责固定位置、开合与承载；.issue-calendar 负责月份、日期状态和换期。
-   外观只读通用主题 token（--t-*），不引用任何橘鸦定制风格的选择器，因此启用定制风格时外观不变。
-   每套风格的后续定制应分别覆盖这两层，未覆盖的部分继续继承这里的默认值。 */
+/* ---- 阅读页小组件浮窗与期号日历
+   浮窗负责固定位置、开合、承载和分隔，小组件各自负责自己的内容与外观。
+   外框与日历从通用主题取色，橘鸦定制风格可以分别覆盖。 */
 
 .issue-widget {
   /* 尺寸与贴边由组件注入，JS 判断右侧留白时使用同一组数值 */
   --issue-widget-width: 224px;
   --issue-widget-inset: 12px;
+  --issue-widget-content-inset: 10px;
+  --issue-calendar-nav-size: 22px;
+  --issue-widget-collapse-size: 32px;
+  --issue-widget-collapse-icon-size: 14px;
+  --issue-widget-collapse-hit-outset: calc((var(--issue-widget-collapse-size) - var(--issue-widget-collapse-icon-size)) / 2);
+  --issue-widget-content-edge: calc(var(--issue-widget-content-inset) + var(--issue-calendar-nav-size) / 2);
   position: fixed;
   z-index: 30;
+  top: var(--issue-widget-top);
   right: var(--issue-widget-inset);
   display: flex;
   flex-direction: column;
@@ -20,12 +26,15 @@
    开合从右上角放大/淡出，卡片与三点胶囊共用这一个锚点。 */
 .issue-widget-frame {
   width: var(--issue-widget-width);
+  max-height: calc(100dvh - var(--issue-widget-top) - var(--issue-widget-inset));
+  display: flex;
+  flex-direction: column;
   color: var(--t-text);
   transform-origin: top right;
   transition:
     opacity 160ms var(--ease-out),
     transform 160ms var(--ease-out),
-    visibility 160ms var(--ease-out);
+    visibility 0s;
 }
 
 /* 收起态只是隐藏：日历保持挂载，重新展开仍停在最近浏览的月份。
@@ -37,33 +46,86 @@
   opacity: 0;
   transform: scale(0.96);
   visibility: hidden;
+  /* 收起时保留淡出，展开时立即恢复可见以接收键盘焦点。 */
+  transition-delay: 0s, 0s, 160ms;
   pointer-events: none;
 }
 
-/* 浮窗自身的标题行：目前只承载收起按钮，后续小组件共用同一右上角锚点 */
+/* 标题和收起按钮共用一行，留在日历滚动区之外。 */
 .issue-widget-chrome {
+  --issue-widget-header-end-inset: max(0px, calc(var(--issue-widget-content-edge) - 5px));
+  flex: none;
   display: flex;
-  justify-content: flex-end;
-  padding: 4px 4px 0;
+  align-items: center;
+  gap: 6px;
+  /* 热区居中外扩后，上方留白与右侧留白取同一距离。 */
+  padding-block-start: max(0px, calc(var(--issue-widget-header-end-inset) - var(--issue-widget-collapse-hit-outset)));
+  padding-inline: var(--issue-widget-content-edge) var(--issue-widget-header-end-inset);
+}
+
+.issue-widget-body {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.issue-widget-divider {
+  margin: 4px 0;
+  block-size: 2px;
+  border: 0;
+  background: var(--t-border);
+  background: color-mix(in srgb, var(--t-border) 65%, var(--t-card));
 }
 
 /* 圆钮基态：外框层与日历层各写一条，后续风格可以只覆盖其中一层。
    grid + place-items 让图标在按钮里两个方向都居中，与字号和行高无关。 */
-.issue-widget-chrome button,
+.issue-widget-collapse,
 .issue-calendar-nav {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
   padding: 0;
   border-radius: 9999px;
   line-height: 1;
   color: var(--t-text-secondary);
 }
 
-.issue-widget-chrome button:hover {
-  background: var(--t-chip);
+.issue-widget-collapse {
+  flex: none;
+  inline-size: var(--issue-widget-collapse-size);
+  block-size: var(--issue-widget-collapse-size);
+  /* 以图标右缘排版，额外热区仍围绕图标居中。 */
+  margin-inline-end: calc(0px - var(--issue-widget-collapse-hit-outset));
+}
+
+.issue-widget-collapse::before,
+.issue-widget-collapse svg {
+  grid-area: 1 / 1;
+}
+
+.issue-widget-collapse::before {
+  content: "";
+  inline-size: var(--issue-calendar-nav-size);
+  block-size: var(--issue-calendar-nav-size);
+  border-radius: 50%;
+  pointer-events: none;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.issue-widget-collapse svg {
+  inline-size: var(--issue-widget-collapse-icon-size);
+  block-size: var(--issue-widget-collapse-icon-size);
+}
+
+.issue-calendar-nav {
+  inline-size: var(--issue-calendar-nav-size);
+  block-size: var(--issue-calendar-nav-size);
+}
+
+.issue-widget-collapse:hover {
   color: var(--t-text);
+}
+
+.issue-widget-collapse:hover::before {
+  background-color: var(--t-chip);
 }
 
 .issue-calendar-nav:hover:not(:disabled) {
@@ -73,11 +135,13 @@
 
 /* 收起态：同一右上角锚点上的三点胶囊，点整个胶囊展开 */
 .issue-widget-capsule {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 26px;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-inline-size: 40px;
+  block-size: 26px;
+  padding-inline: 10px;
   line-height: 1;
   color: var(--t-text-secondary);
 }
@@ -95,12 +159,12 @@
 }
 
 .issue-calendar {
-  padding: 2px 10px 10px;
+  padding: 6px var(--issue-widget-content-inset) 10px;
 }
 
 .issue-calendar-head {
   display: grid;
-  grid-template-columns: 22px 1fr 22px;
+  grid-template-columns: var(--issue-calendar-nav-size) 1fr var(--issue-calendar-nav-size);
   align-items: center;
   gap: 4px;
 }
@@ -138,8 +202,7 @@
   margin-top: 2px;
 }
 
-/* 日期格与日期数字同一个方格：数字在实心圆和描边圆里都靠 place-items 居中，
-   不依赖 line-height 与字号的搭配，缩放与窄屏下同样居中。 */
+/* 日期格的几何中心保持对齐，内部字形单独处理。 */
 .issue-calendar-day,
 .issue-calendar-blank {
   display: grid;
@@ -156,7 +219,20 @@
   color: var(--t-accent);
   font-size: 12px;
   line-height: 1;
-  font-variant-numeric: tabular-nums;
+}
+
+/* 齐线数字按大写字高居中。比例宽度减少数字 1 的留白对双位日期中心的影响。 */
+.issue-calendar-digit {
+  font-variant-numeric: lining-nums proportional-nums;
+  position: relative;
+  inset-block-start: -0.08em;
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .issue-calendar-digit {
+    text-box: trim-both cap alphabetic;
+    inset-block-start: auto;
+  }
 }
 
 /* 只有「其他可打开的期号日期」在悬停时加深底色：
@@ -174,13 +250,13 @@ button.issue-calendar-day[data-state="available"]:hover {
 /* 今天与正在阅读的期号日期重合时，今天优先 */
 .issue-calendar-day[data-state="today-open"],
 .issue-calendar-day[data-state="today-closed"] {
-  background: var(--t-accent);
-  color: var(--t-on-accent);
+  background: var(--t-calendar-today);
+  color: var(--t-calendar-today-text);
   font-weight: 600;
 }
 
 .issue-calendar-day[data-state="today-closed"] {
-  background: var(--t-text-secondary);
+  background: var(--t-calendar-today-unavailable);
 }
 
 .issue-calendar-day[data-state="current"] {
@@ -191,6 +267,10 @@ button.issue-calendar-day[data-state="available"]:hover {
 /* 系统开启减少动态效果时，index.css 的全局规则会关掉所有过渡，开合瞬时完成；
    收起态的缩放也一并取消，避免瞬时切换时浮窗出现尺寸跳变 */
 @media (prefers-reduced-motion: reduce) {
+  .issue-widget-collapse::before {
+    transition: none;
+  }
+
   .issue-widget[data-expanded="false"] .issue-widget-frame {
     transform: none;
   }

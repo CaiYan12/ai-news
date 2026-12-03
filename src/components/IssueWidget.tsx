@@ -1,8 +1,6 @@
 import {
-	createContext,
-	useCallback,
-	useContext,
 	useEffect,
+	useId,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -41,27 +39,20 @@ function fitsRightGutter(available: number): boolean {
 	return available >= WIDTH + INSET + GUTTER_CLEARANCE;
 }
 
-const NOTHING = (): void => {};
-
-/** 成功换期后通知浮窗收回临时展开；没有浮窗时（单独渲染日历）不做任何事 */
-const AfterSwitch = createContext<(() => void) | null>(null);
-
-export function useIssueWidgetAfterSwitch(): () => void {
-	return useContext(AfterSwitch) ?? NOTHING;
-}
-
 interface Props {
-	/** 浮窗的无障碍名称，例如「期号日历」 */
+	/** 整个浮窗的无障碍名称 */
 	label: string;
-	children: ReactNode;
+	readingGuid: string;
+	capsuleContent?: ReactNode;
+	children: (expanded: boolean, collapseControl: ReactNode) => ReactNode;
 }
 
 /** 阅读页小组件浮窗：随视口固定，锚在双层吸顶栏下方的右上角。
  *  展开态是承载小组件的圆角卡片，收起态是同一锚点上的三点胶囊。
- *  空间足够时按读者持久化的开合偏好显示，第一次默认展开；空间不足时只留三点入口，
+ *  空间足够时按读者持久化的开合偏好显示，第一次默认展开；空间不足时只留胶囊入口，
  *  读者主动展开的部分正文可以被暂时覆盖，收起按钮、点浮窗外或成功换期都会收回。
  *  卡片收起时只隐藏不卸载：重新展开、换期时的月份与小组件状态都留在原处。 */
-export function IssueWidget({ label, children }: Props): JSX.Element {
+export function IssueWidget({ label, readingGuid, capsuleContent, children }: Props): JSX.Element {
 	/** 吸顶栏底部位置；量到之前按 0 排，useLayoutEffect 保证首帧就已是量好的值 */
 	const [top, setTop] = useState<number | null>(null);
 	const [fit, setFit] = useState<WidgetFit>({
@@ -71,10 +62,12 @@ export function IssueWidget({ label, children }: Props): JSX.Element {
 	const preference = useAppStore((s) => s.settings.issueWidgetExpanded);
 	const updateSettings = useAppStore((s) => s.updateSettings);
 
+	const capsuleDescription = useId();
 	const root = useRef<HTMLDivElement>(null);
 	const capsule = useRef<HTMLButtonElement>(null);
-	/** 收起后要把焦点交还给胶囊（卡片随即不可见，焦点不能留在里面） */
-	const handOffFocus = useRef(false);
+	const collapseButton = useRef<HTMLButtonElement>(null);
+	const focusTarget = useRef<"capsule" | "collapse" | null>(null);
+	const previousGuid = useRef(readingGuid);
 
 	const expanded = widgetExpanded(fit, preference);
 
@@ -120,16 +113,22 @@ export function IssueWidget({ label, children }: Props): JSX.Element {
 		return () => document.removeEventListener("pointerdown", dismiss);
 	}, [expanded, fit.space]);
 
-	// 收起按钮把卡片藏起来后，键盘焦点转到同一锚点的三点胶囊，继续可用
+	// 阅读页提交了新一期后再关闭临时浮窗，取消的导航不会触发这一步。
 	useLayoutEffect(() => {
-		if (expanded || !handOffFocus.current) return;
-		handOffFocus.current = false;
-		capsule.current?.focus();
-	}, [expanded]);
+		if (previousGuid.current === readingGuid) return;
+		previousGuid.current = readingGuid;
+		if (!fit.temporary) return;
+		if (root.current?.contains(document.activeElement)) focusTarget.current = "capsule";
+		setFit(collapseTemporary);
+	}, [readingGuid, fit.temporary]);
 
-	const collapseAfterSwitch = useCallback((): void => {
-		setFit((current) => collapseTemporary(current));
-	}, []);
+	// 用户操作卸载或隐藏原按钮时，把焦点交给新状态的控件。
+	useLayoutEffect(() => {
+		const target = expanded ? "collapse" : "capsule";
+		if (focusTarget.current !== target) return;
+		focusTarget.current = null;
+		(expanded ? collapseButton : capsule).current?.focus({ preventScroll: true });
+	}, [expanded]);
 
 	const toggle = (): void => {
 		const next = toggleWidget(fit, preference);
@@ -140,12 +139,17 @@ export function IssueWidget({ label, children }: Props): JSX.Element {
 	};
 
 	const collapse = (): void => {
-		handOffFocus.current = true;
+		focusTarget.current = "capsule";
+		toggle();
+	};
+
+	const expand = (): void => {
+		if (capsule.current === document.activeElement) focusTarget.current = "collapse";
 		toggle();
 	};
 
 	const style = {
-		top: (top ?? 0) + HEADER_GAP,
+		"--issue-widget-top": `${(top ?? 0) + HEADER_GAP}px`,
 		"--issue-widget-width": `${WIDTH}px`,
 		"--issue-widget-inset": `${INSET}px`,
 	} as CSSProperties;
@@ -159,29 +163,29 @@ export function IssueWidget({ label, children }: Props): JSX.Element {
 			data-space={fit.space}
 			style={style}
 		>
-			<AfterSwitch.Provider value={collapseAfterSwitch}>
-				<div
-					className="issue-widget-frame rounded-card border border-border bg-card shadow-sm"
-					data-issue-widget-frame=""
-					role="group"
-					aria-label={label}
-					// 收起态只是隐藏：日历保持挂载，但焦点与读屏都不能进去
-					inert={!expanded}
-				>
-					<div className="issue-widget-chrome">
-						<button
-							type="button"
-							data-widget-collapse=""
-							aria-label={`收起${label}`}
-							title={`收起${label}`}
-							onClick={collapse}
-						>
-							<Minimize2 size={14} aria-hidden="true" />
-						</button>
-					</div>
-					<div className="issue-widget-body">{children}</div>
-				</div>
-			</AfterSwitch.Provider>
+			<div
+				className="issue-widget-frame rounded-card border border-border bg-card shadow-sm"
+				data-issue-widget-frame=""
+				role="group"
+				aria-label={label}
+				// 收起态只是隐藏：小组件保持挂载，但焦点与读屏都不能进去
+				inert={!expanded}
+			>
+				{children(
+					expanded,
+					<button
+						ref={collapseButton}
+						className="issue-widget-collapse"
+						type="button"
+						data-widget-collapse=""
+						aria-label={`收起${label}`}
+						title={`收起${label}`}
+						onClick={collapse}
+					>
+						<Minimize2 aria-hidden="true" />
+					</button>,
+				)}
+			</div>
 			{!expanded && (
 				<button
 					ref={capsule}
@@ -189,9 +193,11 @@ export function IssueWidget({ label, children }: Props): JSX.Element {
 					className="issue-widget-capsule rounded-full border border-border bg-card shadow-sm"
 					data-issue-widget-capsule=""
 					aria-label={`展开${label}`}
+					aria-describedby={capsuleContent ? capsuleDescription : undefined}
 					title={`展开${label}`}
-					onClick={toggle}
+					onClick={expand}
 				>
+					{capsuleContent && <span id={capsuleDescription}>{capsuleContent}</span>}
 					<Ellipsis size={16} aria-hidden="true" />
 				</button>
 			)}

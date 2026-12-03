@@ -7,9 +7,24 @@
 export const HOME_DEPTH = 0;
 
 const DEPTH_KEY = "readingDepth";
+const ENTRY_ID_KEY = "readingEntryId";
 
-function stateOf(depth: number | null): Record<string, number> | null {
-	return depth === null ? null : { [DEPTH_KEY]: depth };
+function newEntryId(): string {
+	return crypto.getRandomValues(new Uint32Array(4)).join("-");
+}
+
+/** 阅读位置按历史条目区分，包含没有订阅页深度的直达链接。 */
+export function currentReadingEntryId(): string | null {
+	const value = window.history.state?.[ENTRY_ID_KEY];
+	return typeof value === "string" && value !== "" ? value : null;
+}
+
+export function ensureReadingEntryId(): string {
+	const existing = currentReadingEntryId();
+	if (existing) return existing;
+	const entryId = newEntryId();
+	window.history.replaceState({ ...window.history.state, [ENTRY_ID_KEY]: entryId }, "");
+	return entryId;
 }
 
 /** 一条历史记录的深度；直达链接、手改 hash 的条目没有标记 */
@@ -36,11 +51,6 @@ export function nextIssueDepth(fromSubscription: boolean): number | null {
 	return nextDepth(fromSubscription ? HOME_DEPTH : currentDepth());
 }
 
-/** 阅读记录的键。同一个期号可以在历史里出现多次，每一层单独记自己的位置 */
-export function readingKey(hash: string, depth: number | null): string {
-	return depth === null ? hash : `${depth}:${hash}`;
-}
-
 /** 回到订阅页要后退几步；直达链接、手改 hash 的记录没有标记，只能另写一条 */
 export function stepsToSubscription(): number | null {
 	const depth = currentDepth();
@@ -48,11 +58,13 @@ export function stepsToSubscription(): number | null {
 }
 
 /** 在当前标签新开一条阅读记录：浏览器后退会回到出发的那一层 */
-export function pushReading(hash: string, depth: number | null): void {
-	window.history.pushState(stateOf(depth), "", hash);
+export function pushReading(hash: string, depth: number | null): string {
+	const entryId = newEntryId();
+	window.history.pushState({ [ENTRY_ID_KEY]: entryId, [DEPTH_KEY]: depth }, "", hash);
+	return entryId;
 }
 
 /** 把当前这一条记录改写成订阅页，不新增历史条目 */
-export function replaceReading(hash: string, depth: number | null): void {
-	window.history.replaceState(stateOf(depth), "", hash);
+export function replaceReading(hash: string, depth: number): void {
+	window.history.replaceState({ ...window.history.state, [DEPTH_KEY]: depth }, "", hash);
 }

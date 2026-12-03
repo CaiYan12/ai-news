@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HOME_DEPTH, nextDepth, nextIssueDepth, readingKey, stepsToSubscription, depthOf } from "../src/lib/readingHistory.ts";
+import {
+  HOME_DEPTH, currentReadingEntryId, depthOf, ensureReadingEntryId,
+  nextDepth, nextIssueDepth, pushReading, stepsToSubscription,
+} from "../src/lib/readingHistory.ts";
 
 /** 阅读记录在浏览器历史里的位置（issue #20，日历浮窗 T4）：
  *  订阅页记为第 0 层，站内每换一期再深一层；阅读工具栏的「返回」据此一步退回订阅页。
@@ -31,11 +34,30 @@ test("从 history.state 里读回深度", () => {
   assert.equal(depthOf({ readingDepth: 3 }), 3);
 });
 
-test("同一个期号在历史里的两层各算一条阅读记录", () => {
+test("直达链接与后续同一期的访问拥有独立标识，且不写入订阅页深度", () => {
   const issue = "#/issue/2026-09-02";
-  assert.notEqual(readingKey(issue, 1), readingKey(issue, 3), "再读一次是同一条记录里的新位置");
-  assert.equal(readingKey(issue, 1), readingKey(issue, 1));
-  assert.equal(readingKey(issue, null), issue, "没有深度的记录只能用路由本身");
+  const history = {
+    state: { preserved: true },
+    replaceState(state) { this.state = state; },
+    pushState(state) { this.state = state; },
+  };
+  const original = globalThis.window;
+  globalThis.window = { history };
+  try {
+    const first = ensureReadingEntryId();
+    const firstState = history.state;
+    assert.equal(ensureReadingEntryId(), first);
+    assert.equal(firstState.preserved, true);
+    assert.equal(stepsToSubscription(), null);
+    const second = pushReading(issue, null);
+    assert.notEqual(second, first);
+    assert.equal(currentReadingEntryId(), second);
+    assert.equal(stepsToSubscription(), null);
+    history.state = firstState;
+    assert.equal(currentReadingEntryId(), first);
+  } finally {
+    globalThis.window = original;
+  }
 });
 
 test("只有记着自己位置的记录才能一步退回订阅页", () => {

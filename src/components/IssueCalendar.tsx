@@ -1,8 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Article } from "../shared/types";
 import { useAppStore } from "../stores/useAppStore";
-import { useIssueWidgetAfterSwitch } from "./IssueWidget";
 import {
 	WEEKDAY_LABELS,
 	buildCalendarMonth,
@@ -11,6 +10,7 @@ import {
 	shiftMonth,
 	todayKey,
 	type CalendarCell,
+	type DateKey,
 	type MonthRef,
 } from "../lib/issueCalendar";
 
@@ -19,31 +19,47 @@ interface Props {
 	article: Article;
 }
 
+function useDeviceToday(): DateKey {
+	const [today, setToday] = useState(todayKey);
+	useEffect(() => {
+		let timer: number;
+		const sync = (): void => {
+			window.clearTimeout(timer);
+			const now = new Date();
+			setToday(todayKey(now));
+			const midnight = new Date(now);
+			midnight.setHours(24, 0, 0, 0);
+			timer = window.setTimeout(sync, midnight.getTime() - now.getTime());
+		};
+		sync();
+		document.addEventListener("visibilitychange", sync);
+		window.addEventListener("focus", sync);
+		return () => {
+			window.clearTimeout(timer);
+			document.removeEventListener("visibilitychange", sync);
+			window.removeEventListener("focus", sync);
+		};
+	}, []);
+	return today;
+}
+
 /** 期号日历：首版浮窗里的小组件。月份、日期状态与换期入口都在这里，
  *  浮窗只负责位置和开合，两层可分别被后续风格定制。 */
 export function IssueCalendar({ article }: Props): JSX.Element {
 	const articles = useAppStore((s) => s.articles);
 	const openArticle = useAppStore((s) => s.openArticle);
-	const afterSwitch = useIssueWidgetAfterSwitch();
 	/** 最近浏览的月份；null 表示跟随设备当月。收起再展开与站内换期都保留它；
 	 *  从订阅页开始新的阅读或刷新阅读页时组件重新挂载，回到设备当月。 */
 	const [browsed, setBrowsed] = useState<MonthRef | null>(null);
 
-	const today = todayKey();
+	const today = useDeviceToday();
+	const currentDate = issueDateKey(article);
 	const issues = useMemo(() => issueDates(articles), [articles]);
 	const month = buildCalendarMonth(browsed, {
 		today,
 		issues,
-		current: issueDateKey(article),
+		current: currentDate,
 	});
-
-	/** 点另一期：同一标签打开并从正文顶部读起。点正在读的这一期保持正文与滚动位置。
-	 *  成功换期后通知浮窗收回临时展开，读者从新一期继续读时不再被日历挡住。 */
-	const select = (target: Article): void => {
-		if (target.guid === article.guid) return;
-		openArticle(target);
-		afterSwitch();
-	};
 
 	const renderCell = (cell: CalendarCell, index: number): JSX.Element => {
 		if (!cell) {
@@ -57,11 +73,12 @@ export function IssueCalendar({ article }: Props): JSX.Element {
 			"data-state": cell.state,
 			"aria-current": current,
 		};
+		const digit = <span className="issue-calendar-digit">{cell.day}</span>;
 		const target = cell.article;
 		if (!target) {
 			return (
 				<span {...shared} key={cell.key} aria-disabled="true" title={label}>
-					{cell.day}
+					{digit}
 				</span>
 			);
 		}
@@ -71,9 +88,12 @@ export function IssueCalendar({ article }: Props): JSX.Element {
 				key={cell.key}
 				type="button"
 				aria-label={label}
-				onClick={() => select(target)}
+				onClick={() => {
+					// 同一日期可能有多条记录，点击当前日期仍保留正在读的版本。
+					if (cell.key !== currentDate) openArticle(target);
+				}}
 			>
-				{cell.day}
+				{digit}
 			</button>
 		);
 	};

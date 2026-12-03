@@ -21,9 +21,10 @@ import { currentRoute, routeToHash, type Route } from "../lib/hash";
 import { readerPosition } from "../lib/readerPosition";
 import {
 	HOME_DEPTH,
+	currentReadingEntryId,
+	ensureReadingEntryId,
 	nextIssueDepth,
 	pushReading,
-	readingKey,
 	replaceReading,
 	stepsToSubscription,
 } from "../lib/readingHistory";
@@ -44,6 +45,7 @@ interface AppState {
 	lastRefreshedAt: string | null;
 	lastError: string | null;
 	route: Route;
+	readingEntryId: string | null;
 	query: string;
 	filter: FilterKind;
 	category: string | null;
@@ -164,8 +166,8 @@ function mergeArticles(
 /** 定时刷新句柄（模块级，与 store 实例解耦） */
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
-/** 在途路由切换的目标 hash：openArticle 直发与 hashchange 回读会先后到达同一目标，去重 */
-let pendingRoute: { target: string } | null = null;
+/** 根据目标历史条目合并 popstate 与 hashchange 发出的同一次导航。 */
+let pendingRoute: { entryId: string } | null = null;
 
 export const useAppStore = create<AppState>((set, get) => ({
 	ready: false,
@@ -180,6 +182,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 	lastRefreshedAt: null,
 	lastError: null,
 	route: { view: "home" },
+	readingEntryId: null,
 	query: "",
 	filter: "all",
 	category: null,
@@ -206,6 +209,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 			systemDark,
 			lastRefreshedAt: persisted?.lastRefreshedAt ?? null,
 			route: currentRoute(),
+			readingEntryId: ensureReadingEntryId(),
 		});
 
 		// 系统亮暗变化：仅在跟随系统模式下重新注入主题
@@ -217,9 +221,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 			}
 		});
 
-		window.addEventListener("hashchange", () => {
+		const syncRoute = (): void => {
 			get().transitionRoute(currentRoute());
-		});
+		};
+		window.addEventListener("popstate", syncRoute);
+		window.addEventListener("hashchange", syncRoute);
 
 		get().startAutoRefresh();
 
@@ -303,10 +309,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 		if (routeToHash(currentRoute()) !== target) {
 			// 这条记录在历史里的位置：从订阅页出发是第 1 层，站内每换一期再深一层。
 			// 深度由每条记录自己记着，浏览器后退过再换期也不会算错回到订阅页要几步
-			const depth = nextIssueDepth(get().route.view === "home");
-			pushReading(target, depth);
+			const depth = nextIssueDepth(currentRoute().view === "home");
+			const entryId = pushReading(target, depth);
 			// 新的一次阅读从正文顶部开始；同一期在历史里的前一条记录保持原样
-			readerPosition.startAt(readingKey(target, depth));
+			readerPosition.startAt(entryId);
 		}
 		// 先标已读再切路由：View Transition 的新状态快照里卡片已带已读标记
 		const prev = get().history[article.guid];
@@ -340,22 +346,23 @@ export const useAppStore = create<AppState>((set, get) => ({
 	},
 
 	transitionRoute(route) {
-		const target = routeToHash(route);
-		// 同一路由的重复更新直接跳过：后退/前进与直达链接的回读会先后到达同一目标
-		// （此时 flushSync 尚未执行、get().route 还是旧值，须比对在途目标而非当前 state）
-		if (routeToHash(get().route) === target || pendingRoute?.target === target)
+		const entryId = ensureReadingEntryId();
+		if (get().readingEntryId === entryId || pendingRoute?.entryId === entryId) return;
+		const next = { route, readingEntryId: entryId };
+		if (routeToHash(get().route) === routeToHash(route)) {
+			set(next);
 			return;
+		}
 		const reduce = window.matchMedia(
 			"(prefers-reduced-motion: reduce)",
 		).matches;
 		if (!reduce && typeof document.startViewTransition === "function") {
-			const pending = { target };
+			const pending = { entryId };
 			pendingRoute = pending;
 			const vt = document.startViewTransition(() => {
-				// The URL may have changed while the browser was preparing its snapshot.
-				// Do not apply a stale destination after a quick back/forward navigation.
-				if (routeToHash(currentRoute()) === target) {
-					flushSync(() => set({ route }));
+				// URL 相同也可能是另一条记录，只提交当前浏览器历史条目。
+				if (currentReadingEntryId() === entryId) {
+					flushSync(() => set(next));
 				} else if (pendingRoute === pending) {
 					pendingRoute = null;
 				}
@@ -368,7 +375,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 				if (pendingRoute === pending) pendingRoute = null;
 			});
 		} else {
-			set({ route });
+			set(next);
 		}
 	},
 
