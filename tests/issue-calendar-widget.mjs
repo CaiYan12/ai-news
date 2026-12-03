@@ -547,7 +547,8 @@ try {
     const style = getComputedStyle(node);
     return { background: style.backgroundColor, border: style.borderTopColor, width: style.borderTopWidth, shadow: style.boxShadow, radius: style.borderTopLeftRadius };
   });
-  const zoomStyle = await page.getByLabel("内容缩放").evaluate((node) => {
+  const zoomWidget = page.getByRole("group", { name: "内容缩放" });
+  const zoomStyle = await zoomWidget.evaluate((node) => {
     const style = getComputedStyle(node);
     return { background: style.backgroundColor, border: style.borderTopColor, width: style.borderTopWidth, shadow: style.boxShadow };
   });
@@ -568,7 +569,8 @@ try {
   assert.equal(capsuleShadow, frameStyle.shadow, "the three-dot capsule shares the frame's shadow");
   await page.screenshot({ path: resolve(output, "1280-light-reader.png"), fullPage: false, animations: "disabled" });
 
-  // 正文缩放不影响浮窗自身尺寸。开合过渡会缩放外框，量到的是动画中间的尺寸：
+  // 悬停缩放组件时，滚轮按一档改变正文倍率。正文缩放不影响浮窗自身尺寸。
+  // 开合过渡会缩放外框，量到的是动画中间的尺寸：
   // 先等卡片完全展开，放大后再等它按留白收起，然后从三点胶囊展开并量一次
   const expandedFrame = () => page.waitForFunction(() => {
     const widget = document.querySelector("[data-issue-widget]");
@@ -579,16 +581,27 @@ try {
   await settle(page);
   await expandedFrame();
   const beforeZoom = await widgetBox(page, "[data-issue-widget-frame]");
-  await page.getByRole("button", { name: "放大", exact: true }).click();
+  await zoomWidget.hover();
+  await page.mouse.wheel(0, -120);
   await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-zoom-content]")).zoom === "1.05");
+  assert.equal(await zoomWidget.innerText(), "105%");
   await page.waitForFunction(() => document.querySelector("[data-issue-widget]").dataset.expanded === "false");
   await page.locator("[data-issue-widget-capsule]").click();
   await expandedFrame();
   const zoomed = await widgetBox(page, "[data-issue-widget-frame]");
   assert.equal(zoomed.width, beforeZoom.width, "the widget keeps its own size when the body is zoomed");
   assert.equal(zoomed.right, beforeZoom.right, "zooming the body keeps the widget on its corner");
-  await page.getByRole("button", { name: "重置为 100%" }).click();
+  await zoomWidget.hover();
+  await page.mouse.wheel(0, 120);
   await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-zoom-content]")).zoom === "1");
+  await settle(page);
+  assert.equal(await zoomWidget.innerText(), "100%");
+  assert.equal(await page.evaluate(() => window.scrollY), 0, "wheeling over the zoom control does not scroll the article");
+  await page.mouse.move(400, 450);
+  await page.mouse.wheel(0, 120);
+  await page.waitForFunction(() => window.scrollY > 0);
+  assert.equal(await zoomWidget.innerText(), "100%", "wheeling over the article only scrolls it");
+  await page.evaluate(() => window.scrollTo(0, 0));
 
   // 查看往月后，用日历换期仍停在正在浏览的月份
   await page.locator("[data-calendar-prev]").click();
