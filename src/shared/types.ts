@@ -40,6 +40,21 @@ export interface LayoutConfig {
 	};
 }
 
+export interface ReadingWidgetSettings {
+	enabled: boolean;
+	clock: {
+		enabled: boolean;
+		hourCycle: "12h" | "24h";
+		showSeconds: boolean;
+		showZone: boolean;
+	};
+	calendar: {
+		enabled: boolean;
+		weekStartsOn: "monday" | "sunday";
+		initialMonth: "device" | "issue";
+	};
+}
+
 /** 橘鸦定制阅读风格标识。'off' 回退通用阅读页；'card' 与旧 'dreamcore' 仅保留为存储迁移值。 */
 export type JuyaStyleId =
 	"off" | "card" | "folio" | "y2k" | "pop" | "newsprint90s" | "synthwave" | "nocturne" | "editorial" | "wabi";
@@ -65,6 +80,7 @@ export interface Settings {
 	/** 阅读页小组件浮窗在空间足够时的开合偏好。null = 还没手动开合过，首次默认展开；
 	 *  空间不足时的临时展开不写入这里，读者回到宽屏仍看到自己的偏好。 */
 	issueWidgetExpanded: boolean | null;
+	readingWidgets: ReadingWidgetSettings;
 	/** 橘鸦定制阅读风格（亮色侧）。'off' = 关闭，回退通用阅读页。 */
 	juyaLightStyleId: JuyaStyleId;
 	/** 橘鸦定制阅读风格（暗色侧）。'off' = 关闭，回退通用阅读页。 */
@@ -115,6 +131,11 @@ export const DEFAULT_SETTINGS: Settings = {
 	historyRetentionDays: 30,
 	uiZoom: 1,
 	issueWidgetExpanded: null,
+	readingWidgets: {
+		enabled: true,
+		clock: { enabled: true, hourCycle: "12h", showSeconds: true, showZone: true },
+		calendar: { enabled: true, weekStartsOn: "monday", initialMonth: "device" },
+	},
 	juyaLightStyleId: "folio",
 	juyaDarkStyleId: "nocturne",
 };

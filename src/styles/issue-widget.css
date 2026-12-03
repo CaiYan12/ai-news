@@ -125,6 +125,7 @@
   flex: none;
   inline-size: var(--issue-widget-collapse-size);
   block-size: var(--issue-widget-collapse-size);
+  margin-inline-start: auto;
   /* 以图标右缘排版，额外热区仍围绕图标居中。 */
   margin-inline-end: calc(0px - var(--issue-widget-collapse-hit-outset));
 }

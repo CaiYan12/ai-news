@@ -535,6 +535,12 @@ useAppStore.subscribe((state, prev) => {
 	if (json === lastSnapshot) return;
 	lastSnapshot = json;
 	if (saveTimer) clearTimeout(saveTimer);
+	// 小组件选项会立即生效，紧接着刷新时也应读到刚选的值。
+	if (state.settings.readingWidgets !== prev.settings.readingWidgets) {
+		saveTimer = null;
+		savePersisted(payload);
+		return;
+	}
 	saveTimer = setTimeout(() => {
 		saveTimer = null;
 		savePersisted(payload);
