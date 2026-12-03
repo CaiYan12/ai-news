@@ -900,14 +900,16 @@ try {
     };
     window.__tripSampler = requestAnimationFrame(tick);
   });
+  await tripPage.waitForFunction(() => window.__tripFrames.length > 0);
   await backTo("2026-09-02");
   await tripScrolledTo(360);
+  await tripPage.waitForFunction(() => window.__tripFrames.at(-1)?.top === 360);
   const tripFrames = await tripPage.evaluate(() => {
     cancelAnimationFrame(window.__tripSampler);
     return window.__tripFrames;
   });
   const tripPositions = [...new Set(tripFrames.map((frame) => frame.top))];
-  assert.deepEqual(tripPositions.filter((top) => top !== 240 && top !== 360), [], `restoring never paints a stray body position: ${JSON.stringify(tripPositions)}`);
+  assert.deepEqual(tripPositions, [240, 360], "sampled frames show only the leaving and restored body positions");
   assert.deepEqual([...new Set(tripFrames.map((frame) => frame.expanded))], ["true"], "the card stays open while the previous issue comes back");
   await tripFrame.waitFor();
   assert.equal(await tripMonth.innerText(), "2026年8月", "browser Back keeps the browsed month");
