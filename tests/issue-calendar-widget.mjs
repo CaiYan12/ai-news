@@ -348,7 +348,7 @@ try {
     near(row.left, centreX(clockLayout.previous), "both clock rows follow the left calendar edge");
   }
   near(clockLayout.face.right, centreX(clockLayout.next), "the clock face follows the right calendar edge");
-  near(clockLayout.collapseIcon.right, clockLayout.face.right, "the icon's right edge lines up with the clock face");
+  near(clockLayout.collapseIcon.right - clockLayout.face.right, 5, "the collapse icon sits closer to the corner");
   near(centreY(clockLayout.collapseIcon), centreY(clockLayout.offset), "collapse and UTC share the header row");
   assert.ok(clockLayout.offset.right < clockLayout.collapse.left, "the offset clears the collapse target");
   assert.ok(clockLayout.collapse.width >= 32 && clockLayout.collapse.height >= 32);

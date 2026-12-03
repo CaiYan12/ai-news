@@ -53,13 +53,14 @@
 
 /* 标题和收起按钮共用一行，留在日历滚动区之外。 */
 .issue-widget-chrome {
+  --issue-widget-header-end-inset: max(0px, calc(var(--issue-widget-content-edge) - 5px));
   flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
   /* 热区居中外扩后，上方留白与右侧留白取同一距离。 */
-  padding-block-start: max(0px, calc(var(--issue-widget-content-edge) - var(--issue-widget-collapse-hit-outset)));
-  padding-inline: var(--issue-widget-content-edge);
+  padding-block-start: max(0px, calc(var(--issue-widget-header-end-inset) - var(--issue-widget-collapse-hit-outset)));
+  padding-inline: var(--issue-widget-content-edge) var(--issue-widget-header-end-inset);
 }
 
 .issue-widget-body {
