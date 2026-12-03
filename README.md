@@ -13,7 +13,7 @@ pnpm build
 pnpm exec vite preview --host 127.0.0.1 --port 4322
 ```
 
-预览地址为 `http://127.0.0.1:4322/ai-news/`，按 Ctrl+C 停止。开发服务器使用 `pnpm dev`，Windows 也可双击 `start.bat`。生产构建在 `dist/`，公共路径由 `vite.config.ts` 配置。脚本的完整清单以 `package.json` 为准。
+预览地址为 `http://127.0.0.1:4322/ai-news/`，按 Ctrl+C 停止。开发服务器使用 `pnpm dev`。Windows 上双击 `start.bat` 会从脚本所在的检出目录启动，访问地址以终端中 Vite 的实际输出为准。生产构建在 `dist/`，公共路径由 `vite.config.ts` 配置。脚本的完整清单以 `package.json` 为准。
 
 首次运行浏览器检查前安装 Chromium，然后构建并执行所需检查：
 

@@ -90,6 +90,35 @@ const dayStyle = (page, date) => page.locator(`[data-issue-calendar] [data-date=
 const openedIssue = (page) => decodeURIComponent(page.url().split("#/issue/")[1] ?? "");
 /** 按钮继承 index.css 的主题过渡（底色/描边/文字色 0.2s），改状态后等过渡结束再读计算样式 */
 const settle = (page) => page.waitForTimeout(260);
+
+const shadowStyle = (control) => control.evaluate(async (node) => {
+  const style = getComputedStyle(node);
+  const properties = style.transitionProperty.split(", ");
+  const durations = style.transitionDuration.split(", ");
+  const index = properties.findLastIndex((property) => property === "box-shadow" || property === "all");
+  const duration = durations[index % durations.length];
+  const transition = node.getAnimations().find((animation) => animation.transitionProperty === "box-shadow");
+  await transition?.finished;
+  return { shadow: style.boxShadow, duration };
+});
+
+const assertHoverShadow = async (page, control, name) => {
+  await page.mouse.move(0, 0);
+  const resting = await shadowStyle(control);
+  assert.notEqual(resting.shadow, "none", `${name} has a resting shadow`);
+
+  await control.hover();
+  const hovered = await shadowStyle(control);
+  assert.equal(hovered.duration, "0.1s", `${name} transitions its shadow in 100 ms on pointer enter`);
+  assert.notEqual(hovered.shadow, resting.shadow, `${name} raises its shadow on hover`);
+
+  await page.mouse.move(0, 0);
+  const restored = await shadowStyle(control);
+  assert.equal(restored.duration, "0.1s", `${name} transitions its shadow in 100 ms on pointer leave`);
+  assert.equal(restored.shadow, resting.shadow, `${name} restores its resting shadow on pointer leave`);
+  return { resting: resting.shadow, hovered: hovered.shadow };
+};
+
 /** 按标题打开指定日期的一期（列表按发布时间倒序，9 月 5 日排在最前） */
 const openIssue = async (page, date) => {
   await page.locator("article[role=\"button\"]").filter({ hasText: date }).first().click();
@@ -547,46 +576,22 @@ try {
   await settle(page);
   const frameStyle = await page.locator("[data-issue-widget-frame]").evaluate((node) => {
     const style = getComputedStyle(node);
-    return { background: style.backgroundColor, border: style.borderTopColor, width: style.borderTopWidth, shadow: style.boxShadow, radius: style.borderTopLeftRadius };
+    return { background: style.backgroundColor, border: style.borderTopColor, width: style.borderTopWidth };
   });
   const zoomWidget = page.getByRole("group", { name: "内容缩放" });
   const zoomStyle = await zoomWidget.evaluate((node) => {
     const style = getComputedStyle(node);
-    return { background: style.backgroundColor, border: style.borderTopColor, width: style.borderTopWidth, shadow: style.boxShadow };
+    return { background: style.backgroundColor, border: style.borderTopColor, width: style.borderTopWidth };
   });
   assert.equal(frameStyle.background, hexToRgb(tokens.card));
   assert.equal(frameStyle.border, hexToRgb(tokens.border));
   assert.equal(frameStyle.width, "1px");
-  assert.notEqual(frameStyle.shadow, "none");
-  assert.equal(frameStyle.shadow, zoomStyle.shadow, "the frame reuses the zoom control's light shadow");
-  assert.equal(zoomStyle.background, frameStyle.background);
-  assert.equal(zoomStyle.border, frameStyle.border);
-  assert.equal(zoomStyle.width, frameStyle.width);
-  await card.hover();
-  await settle(page);
-  const hoveredShadow = await card.evaluate((node) => getComputedStyle(node).boxShadow);
-  assert.notEqual(hoveredShadow, frameStyle.shadow, "hover lifts the reading widget with a stronger shadow");
-  await page.mouse.move(0, 0);
-  await settle(page);
-  assert.equal(await card.evaluate((node) => getComputedStyle(node).boxShadow), frameStyle.shadow, "leaving the widget restores its light shadow");
-  await zoomWidget.hover();
-  await settle(page);
-  assert.equal(await zoomWidget.evaluate((node) => getComputedStyle(node).boxShadow), hoveredShadow, "the zoom control lifts with the same hover shadow as the frame");
-  await page.mouse.move(0, 0);
-  await settle(page);
-  assert.equal(await zoomWidget.evaluate((node) => getComputedStyle(node).boxShadow), zoomStyle.shadow, "leaving the zoom control restores its light shadow");
+  assert.deepEqual(zoomStyle, frameStyle, "the frame reuses the zoom control's surface and border");
+  const frameShadows = await assertHoverShadow(page, card, "the expanded reading widget");
+  assert.deepEqual(await assertHoverShadow(page, zoomWidget, "the zoom control"), frameShadows, "the zoom control shares the frame's shadows");
   await page.locator("[data-widget-collapse]").click();
   const capsuleButton = page.locator("[data-issue-widget-capsule]");
-  const readCapsuleShadow = () => capsuleButton.evaluate((node) => getComputedStyle(node).boxShadow);
-  await page.mouse.move(0, 0);
-  await settle(page);
-  assert.equal(await readCapsuleShadow(), frameStyle.shadow, "the three-dot capsule shares the frame's light shadow");
-  await capsuleButton.hover();
-  await settle(page);
-  assert.equal(await readCapsuleShadow(), hoveredShadow, "the three-dot capsule lifts with the same hover shadow as the frame");
-  await page.mouse.move(0, 0);
-  await settle(page);
-  assert.equal(await readCapsuleShadow(), frameStyle.shadow, "leaving the three-dot capsule restores its light shadow");
+  assert.deepEqual(await assertHoverShadow(page, capsuleButton, "the mini reading widget"), frameShadows, "the mini widget shares the frame's shadows");
   await capsuleButton.click();
   await page.screenshot({ path: resolve(output, "1280-light-reader.png"), fullPage: false, animations: "disabled" });
 
@@ -1206,6 +1211,12 @@ try {
   await landscapePage.screenshot({ path: resolve(output, "844x300-last-calendar-row.png"), animations: "disabled" });
   await selectDate(landscapePage, "2026-03-31", guidOf("2026-03-31"));
   await landscapeCapsule.waitFor();
+
+  // 短视口中阅读超过一屏后，返回顶部按钮与其他浮动控件共用悬停阴影。
+  await landscapePage.evaluate(() => window.scrollTo(0, window.innerHeight + 100));
+  const backToTop = landscapePage.getByRole("button", { name: "返回顶部" });
+  await backToTop.waitFor();
+  assert.deepEqual(await assertHoverShadow(landscapePage, backToTop, "the back-to-top button"), frameShadows, "the back-to-top button shares the frame's shadows");
   await landscape.context.close();
 
   // 尚未提交的跨期被后退取消时，临时浮窗仍展开。
