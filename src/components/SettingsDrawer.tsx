@@ -6,6 +6,7 @@ import { resolveThemeScheme } from "../shared/theme";
 import { JUYA_SOURCE_ID } from "../config/sources";
 import { juyaStylesForScheme } from "../juya/juyaStyles";
 import { Select } from "./Select";
+import { SettingOptionButton } from "./SettingOptionButton";
 import { ReadingWidgetControls } from "./ReadingWidgetControls";
 
 /** 设置抽屉：右侧滑出，Esc / 点遮罩关闭。
@@ -302,17 +303,14 @@ export function SettingsDrawer(): JSX.Element | null {
 							</div>
 							<div className="flex flex-wrap gap-2">
 								{FIELD_LABELS.map((f) => (
-									<button
+									<SettingOptionButton
 										key={f.key}
+										selected={settings.layout.fields[f.key]}
+										aria-pressed={settings.layout.fields[f.key]}
 										onClick={() => toggleField(f.key)}
-										className={`rounded-card border px-2.5 py-1 text-xs transition-colors ${
-											settings.layout.fields[f.key]
-												? "border-accent bg-accent text-on-accent"
-												: "border-border bg-card text-text-secondary hover:bg-chip"
-										}`}
 									>
 										{f.label}
-									</button>
+									</SettingOptionButton>
 								))}
 							</div>
 						</div>

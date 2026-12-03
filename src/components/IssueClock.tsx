@@ -97,7 +97,7 @@ export function IssueClock({ reading, settings }: { reading: ClockReading; setti
 			<time className="sr-only" dateTime={dateTime}>
 				{spokenTime}
 			</time>
-			<div className="issue-clock-face" aria-hidden="true">
+			<div className="issue-clock-face" data-stacked={Boolean(period && settings.showSeconds)} aria-hidden="true">
 				<span className="issue-clock-main">{hours} : {minutes}</span>
 				{(period || settings.showSeconds) && (
 					<div className="issue-clock-right">

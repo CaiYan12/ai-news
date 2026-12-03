@@ -1,6 +1,7 @@
-import { useId } from "react";
+import { useId, type KeyboardEvent } from "react";
 import type { ReadingWidgetSettings } from "../shared/types";
 import { useAppStore } from "../stores/useAppStore";
+import { SettingOptionButton } from "./SettingOptionButton";
 
 function Toggle({ label, checked, onChange }: {
 	label: string;
@@ -19,9 +20,9 @@ function Toggle({ label, checked, onChange }: {
 			/>
 			<span
 				aria-hidden="true"
-				className="flex h-5 w-9 shrink-0 items-center rounded-full border border-border bg-card px-[3px] text-text-secondary peer-checked:justify-end peer-checked:border-accent peer-checked:bg-accent peer-checked:text-on-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
+				className="flex h-5 w-9 shrink-0 items-center rounded-full border border-border bg-card px-[3px] text-text-secondary transition-colors duration-[160ms] ease-[var(--ease-out)] peer-checked:border-accent peer-checked:bg-accent peer-checked:text-on-accent peer-checked:[&>span]:translate-x-4 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
 			>
-				<span className="size-3 rounded-full bg-current" />
+				<span className="size-3 rounded-full bg-current motion-safe:transition-transform motion-safe:duration-[160ms] motion-safe:ease-[var(--ease-out)]" />
 			</span>
 		</label>
 	);
@@ -33,28 +34,41 @@ function Choices<T extends string>({ label, value, options, onChange }: {
 	options: ReadonlyArray<{ value: T; label: string }>;
 	onChange: (value: T) => void;
 }): JSX.Element {
-	const name = useId();
+	const labelId = useId();
+	const moveSelection = (event: KeyboardEvent<HTMLDivElement>): void => {
+		const { key } = event;
+		const backward = key === "ArrowLeft" || key === "ArrowUp";
+		if (!backward && key !== "ArrowRight" && key !== "ArrowDown") return;
+
+		const current = options.findIndex((option) => option.value === value);
+		const offset = backward ? -1 : 1;
+		const next = (current + offset + options.length) % options.length;
+		const radio = event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[next];
+		event.preventDefault();
+		radio?.focus();
+		onChange(options[next].value);
+	};
 	return (
-		<fieldset className="min-w-0">
-			<legend className="mb-1 text-xs text-text-secondary">{label}</legend>
-			<div className="grid grid-cols-2 gap-2">
+		<div>
+			<div id={labelId} className="mb-1 text-xs text-text-secondary">{label}</div>
+			<div role="radiogroup" aria-labelledby={labelId} onKeyDown={moveSelection} className="grid grid-cols-2 gap-2">
 				{options.map((option) => (
-					<label key={option.value} className="relative cursor-pointer">
-						<input
-							type="radio"
-							name={name}
-							value={option.value}
-							checked={value === option.value}
-							onChange={() => onChange(option.value)}
-							className="peer sr-only"
-						/>
-						<span className="grid min-h-8 place-items-center rounded-card border border-border bg-card px-2 py-1 text-center text-xs text-text hover:bg-chip peer-checked:border-accent peer-checked:bg-accent peer-checked:text-on-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
-							{option.label}
-						</span>
-					</label>
+					<SettingOptionButton
+						key={option.value}
+						role="radio"
+						selected={value === option.value}
+						aria-checked={value === option.value}
+						tabIndex={value === option.value ? 0 : -1}
+						className="min-h-8"
+						onClick={() => {
+							if (value !== option.value) onChange(option.value);
+						}}
+					>
+						{option.label}
+					</SettingOptionButton>
 				))}
 			</div>
-		</fieldset>
+		</div>
 	);
 }
 

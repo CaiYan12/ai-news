@@ -379,8 +379,9 @@ try {
     assert.ok(Math.abs(actual - expected) < 0.1, `${message}: expected ${expected}, got ${actual}`);
   near(clockLayout.divider.height, 2, "the widgets use a 2px divider");
   assert.equal(clockLayout.divider.width, clockLayout.body.width, "the divider spans the card interior");
-  near(clockLayout.divider.top - clockLayout.clock.bottom, 4, "the divider leaves space above");
-  near(clockLayout.calendarSection.top - clockLayout.divider.bottom, 4, "the divider leaves space below");
+  near(clockLayout.divider.top - clockLayout.clock.bottom, 10, "the divider leaves 10px above");
+  near(clockLayout.calendarSection.top - clockLayout.divider.bottom, 10, "the divider leaves 10px below");
+  near(clockLayout.body.bottom - clockLayout.calendarSection.bottom, 14, "the card leaves room below its final widget");
   assert.ok(clockLayout.header.bottom < clockLayout.main.top && clockLayout.main.bottom < clockLayout.divider.top);
   assert.ok(clockLayout.calendar.top > clockLayout.divider.bottom, "the calendar follows the clock");
   const centreX = ({ left, width }) => left + width / 2;
@@ -1390,6 +1391,7 @@ try {
   const sunday = widgetSettings.getByRole("radio", { name: "周日" });
   const issueMonth = widgetSettings.getByRole("radio", { name: "当前期号所在月" });
   const configuredWidget = settingsPage.locator("[data-issue-widget]");
+  const configuredFrame = configuredWidget.locator("[data-issue-widget-frame]");
   const calendar = configuredWidget.locator("[data-issue-calendar]");
   const calendarTitle = calendar.locator("[data-calendar-title]");
   const fullTime = configuredWidget.locator(".issue-clock time");
@@ -1400,6 +1402,35 @@ try {
     await settingsPage.keyboard.press("Escape");
     await drawer.waitFor({ state: "detached" });
   };
+  const trackTransition = (target, property) => target.evaluate((node, property) => {
+    node.addEventListener("transitionend", (event) => {
+      if (event.target === node && event.propertyName === property) {
+        node.dataset.testTransitionDuration = String(event.elapsedTime);
+      }
+    });
+  }, property);
+  const transitionFinished = (target) => target.and(settingsPage.locator('[data-test-transition-duration="0.16"]')).waitFor();
+  const bottomSpace = (selector) => configuredFrame.evaluate(async (node, selector) => {
+    await Promise.all(node.getAnimations().map((animation) => animation.finished.catch(() => {})));
+    const border = parseFloat(getComputedStyle(node).borderBottomWidth);
+    const content = node.querySelector(selector).getBoundingClientRect();
+    return node.getBoundingClientRect().bottom - border - content.bottom;
+  }, selector);
+  const readConfiguredClockLayout = (widget) => widget.evaluate((node) => {
+    const box = (selector) => node.querySelector(selector)?.getBoundingClientRect();
+    const clock = box(".issue-clock-main");
+    const collapse = box("[data-widget-collapse]");
+    const divider = box(".issue-widget-divider");
+    const calendarTop = box("[data-issue-calendar]")?.top;
+    return {
+      clock: { top: clock.top, right: clock.right, bottom: clock.bottom },
+      collapse: collapse.toJSON(),
+      periodGap: box(".issue-clock-period")?.left - clock.right,
+      calendarTop,
+      gapBeforeDivider: divider && divider.top - box(".issue-widget-chrome").bottom,
+      gapAfterDivider: divider && calendarTop - divider.bottom,
+    };
+  });
 
   await calendarTitle.waitFor();
   assert.equal(await calendarTitle.textContent(), "2026年9月", "existing settings use the device month by default");
@@ -1409,10 +1440,37 @@ try {
   for (const control of [master, clockToggle, calendarToggle, secondsToggle, zoneToggle, hour12]) {
     assert.equal(await control.isChecked(), true, "existing users inherit the current widget defaults");
   }
+  const appearanceOf = (button) => button.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return [style.backgroundColor, style.borderColor, style.color, style.transitionProperty, style.transitionDuration, style.transitionTimingFunction];
+  });
+  assert.deepEqual(await appearanceOf(hour12), await appearanceOf(drawer.getByRole("button", { name: "封面", exact: true })), "widget choices inherit the selected settings button appearance and motion");
+  await trackTransition(hour24, "background-color");
   await hour12.press("ArrowRight");
   assert.equal(await hour24.isChecked(), true, "the clock format can be changed with the keyboard");
-  await secondsToggle.press("Space");
+  assert.equal(await hour24.evaluate((button) => button === document.activeElement), true, "the arrow key focuses the selected option");
+  await transitionFinished(hour24);
   await zoneToggle.press("Space");
+  const compactWithSeconds = await readConfiguredClockLayout(configuredWidget);
+  assert.ok(compactWithSeconds.clock.top < compactWithSeconds.collapse.bottom, "the clock shares the collapse row even with seconds visible");
+  assert.match((await fullTime.textContent()).trim(), /^15:08:\d{2}$/);
+  await zoneToggle.press("Space");
+  const secondsThumb = secondsToggle.locator("..").locator('span[aria-hidden="true"] > span');
+  await trackTransition(secondsThumb, "transform");
+  await secondsToggle.press("Space");
+  await transitionFinished(secondsThumb);
+  await hour24.press("ArrowLeft");
+  const separateClock = await readConfiguredClockLayout(configuredWidget);
+  assert.equal(separateClock.periodGap, 8, "hiding seconds moves AM/PM next to the digits even with the zone row visible");
+  await zoneToggle.press("Space");
+  const compactClock = await readConfiguredClockLayout(configuredWidget);
+  assert.equal(compactClock.periodGap, 8, "AM/PM stays adjacent to the time in the compact row");
+  assert.ok(compactClock.clock.top < compactClock.collapse.bottom && compactClock.clock.bottom > compactClock.collapse.top);
+  assert.ok(compactClock.calendarTop < separateClock.calendarTop, "hiding the zone row removes the extra vertical space");
+  assert.deepEqual(compactClock.collapse, separateClock.collapse, "the collapse target stays anchored at the same size and position");
+  near(compactClock.gapBeforeDivider, 10, "the compact clock row shares the divider spacing");
+  near(compactClock.gapAfterDivider, 10, "the gap below the divider is unchanged in compact mode");
+  await hour12.press("ArrowRight");
   await sunday.press("Space");
   await issueMonth.press("Space");
   assert.equal((await fullTime.textContent()).trim(), "15:08", "expanded clock applies all three options immediately");
@@ -1420,6 +1478,7 @@ try {
   assert.equal(await calendarTitle.textContent(), "2026年8月", "the first read can start on the issue month");
   assert.deepEqual(await calendar.locator(".issue-calendar-weekdays span").allTextContents(), ["日", "一", "二", "三", "四", "五", "六"]);
   assert.equal(await calendar.locator('.issue-calendar-grid > :nth-child(7)').getAttribute("data-date"), "2026-08-01", "Saturday lines up with the last column in Sunday-first mode");
+  await widgetSettings.evaluate((section) => Promise.all(section.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {}))));
   const switchAlignment = await widgetSettings.getByRole("switch").evaluateAll((inputs) => inputs.map((input) => {
     const track = input.nextElementSibling.getBoundingClientRect();
     const thumb = input.nextElementSibling.firstElementChild.getBoundingClientRect();
@@ -1463,6 +1522,7 @@ try {
   await closeWidget.waitFor();
   assert.equal(await calendarTitle.textContent(), "2026年8月", "reload starts again from the issue month");
   assert.equal(await configuredWidget.locator(".issue-widget-divider").count(), 0, "a single widget has no separator");
+  near(await bottomSpace(".issue-calendar-grid"), 14, "the calendar on its own keeps the card bottom inset");
 
   await settingsButton.click();
   assert.equal(await hour24.isChecked(), true);
@@ -1476,6 +1536,10 @@ try {
   assert.equal(await calendar.count(), 0);
   assert.match((await fullTime.textContent()).trim(), /^SHANGHAI UTC\+8 15:08$/, "clock-only mode uses the options edited while the master switch was off");
   assert.equal(await configuredWidget.locator(".issue-widget-divider").count(), 0);
+  near(await bottomSpace(".issue-clock-face"), 14, "the clock on its own keeps the card bottom inset");
+  await zoneToggle.press("Space");
+  assert.equal(await configuredWidget.locator(".issue-widget-body").count(), 0, "a compact clock needs no empty scroll region");
+  near(await bottomSpace("[data-widget-collapse]"), 14, "the compact clock row keeps the card bottom inset");
   await master.press("Space");
   await settingsPage.reload();
   await settingsButton.click();
@@ -1488,15 +1552,24 @@ try {
     now: "2026-09-02T07:08:49Z",
     hash: `#/issue/${encodeURIComponent(guidOf("undated"))}`,
     items: [...issues, issue("undated", "Wed, 02 Sep 2026 01:36:00 GMT")],
-    settings: { ...LIGHT_SETTINGS, readingWidgets: { clock: { showSeconds: false }, calendar: { initialMonth: "issue", weekStartsOn: "invalid" } } },
+    settings: { ...LIGHT_SETTINGS, readingWidgets: { clock: { showSeconds: false, showZone: false }, calendar: { initialMonth: "issue", weekStartsOn: "invalid" } } },
     viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
   });
   await narrowSettings.page.getByRole("button", { name: "展开阅读小组件" }).click();
+  const narrowClockLayout = await readConfiguredClockLayout(narrowSettings.page.locator("[data-issue-widget-frame]"));
+  assert.equal(narrowClockLayout.periodGap, 8);
+  assert.ok(narrowClockLayout.clock.right < narrowClockLayout.collapse.left && narrowClockLayout.collapse.right <= 390, "the compact time clears the collapse button on a narrow viewport");
   assert.equal(await narrowSettings.page.locator("[data-calendar-title]").textContent(), "2026年9月", "an undated issue falls back to the device month");
   await narrowSettings.page.getByRole("button", { name: "设置" }).click();
   const narrowWidgetSettings = narrowSettings.page.getByRole("region", { name: "小组件" });
   assert.equal(await narrowWidgetSettings.getByRole("radio", { name: "周一" }).isChecked(), true, "invalid settings fall back to their defaults");
-  assert.equal(await narrowWidgetSettings.getByRole("switch", { name: "显示秒数" }).isChecked(), false, "a stored false is preserved when other fields are absent");
+  const narrowSeconds = narrowWidgetSettings.getByRole("switch", { name: "显示秒数" });
+  assert.equal(await narrowSeconds.isChecked(), false, "a stored false is preserved when other fields are absent");
+  const narrowThumb = narrowSeconds.locator("..").locator('span[aria-hidden="true"] > span');
+  assert.equal(await narrowThumb.evaluate((node) => getComputedStyle(node).transitionDuration), "0s", "reduced motion skips the thumb slide");
+  await narrowSeconds.press("Space");
+  assert.equal(await narrowSeconds.isChecked(), true, "the switch still responds with reduced motion");
   await narrowWidgetSettings.screenshot({ path: resolve(output, "390-widget-settings.png"), animations: "disabled" });
   assert.equal(await narrowSettings.page.evaluate(() => document.documentElement.scrollWidth), 390, "settings fit a narrow viewport");
   await narrowSettings.context.close();
