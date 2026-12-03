@@ -9,6 +9,7 @@ import { Footer } from "./components/Footer";
 import { BackToTop } from "./components/BackToTop";
 import { ZoomWidget } from "./components/ZoomWidget";
 import { IssueWidget } from "./components/IssueWidget";
+import { IssueClock } from "./components/IssueClock";
 import { IssueCalendar } from "./components/IssueCalendar";
 import { Toast } from "./components/Toast";
 import { useReadingPosition } from "./lib/useReadingPosition";
@@ -53,8 +54,14 @@ export default function App(): JSX.Element {
 					<Footer />
 					<BackToTop />
 					<ZoomWidget />
-					<IssueWidget label="期号日历" readingGuid={article.guid}>
-						<IssueCalendar article={article} />
+					<IssueWidget label="阅读小组件" readingGuid={article.guid}>
+						{(expanded) => (
+							<>
+								<IssueClock expanded={expanded} />
+								<hr className="issue-widget-divider" />
+								<IssueCalendar article={article} />
+							</>
+						)}
 					</IssueWidget>
 					<SettingsDrawer />
 					<Toast />

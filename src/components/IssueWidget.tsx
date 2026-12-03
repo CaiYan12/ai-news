@@ -39,10 +39,10 @@ function fitsRightGutter(available: number): boolean {
 }
 
 interface Props {
-	/** 浮窗的无障碍名称，例如「期号日历」 */
+	/** 整个浮窗的无障碍名称 */
 	label: string;
 	readingGuid: string;
-	children: ReactNode;
+	children: (expanded: boolean) => ReactNode;
 }
 
 /** 阅读页小组件浮窗：随视口固定，锚在双层吸顶栏下方的右上角。
@@ -165,7 +165,7 @@ export function IssueWidget({ label, readingGuid, children }: Props): JSX.Elemen
 				data-issue-widget-frame=""
 				role="group"
 				aria-label={label}
-				// 收起态只是隐藏：日历保持挂载，但焦点与读屏都不能进去
+				// 收起态只是隐藏：小组件保持挂载，但焦点与读屏都不能进去
 				inert={!expanded}
 			>
 				<div className="issue-widget-chrome">
@@ -180,7 +180,7 @@ export function IssueWidget({ label, readingGuid, children }: Props): JSX.Elemen
 						<Minimize2 size={14} aria-hidden="true" />
 					</button>
 				</div>
-				<div className="issue-widget-body">{children}</div>
+				<div className="issue-widget-body">{children(expanded)}</div>
 			</div>
 			{!expanded && (
 				<button

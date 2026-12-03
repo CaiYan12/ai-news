@@ -157,17 +157,23 @@ const assertCentred = (layout, where) => {
   assert.ok(layout.collapseIcon && Math.abs(layout.collapseIcon.x) <= 1 && Math.abs(layout.collapseIcon.y) <= 1, `the collapse icon is centred in its button ${where}: ${JSON.stringify(layout.collapseIcon)}`);
 };
 
-/** 对照隐藏文字前后的截图，量数字的可见笔画。Range 的文字盒无法检测基线偏移。 */
-const assertDateInkCentred = async (page) => {
+/** 对照隐藏文字前后的截图。文字盒无法检测期号日历的字形中心或时钟的基线偏移。 */
+const assertWidgetInkAlignment = async (page) => {
   const dates = await page.locator(".issue-calendar-day").evaluateAll((nodes) => nodes.map(
-    (node) => ({ date: node.dataset.date, box: node.getBoundingClientRect().toJSON() }),
+    (node) => ({ name: node.dataset.date, box: node.getBoundingClientRect().toJSON() }),
   ));
+  const clockBoxes = await page.evaluate(() => ["main", "period", "seconds"].map((name) => ({
+    name,
+    box: document.querySelector(`.issue-clock-${name}`).getBoundingClientRect().toJSON(),
+  })));
   const capture = async () => (await page.screenshot({ animations: "disabled" })).toString("base64");
   const visible = await capture();
-  const hiddenText = await page.addStyleTag({ content: ".issue-calendar-day { -webkit-text-fill-color: transparent !important; }" });
+  const hiddenText = await page.addStyleTag({
+    content: ".issue-calendar-day, .issue-clock-main, .issue-clock-pair { -webkit-text-fill-color: transparent !important; }",
+  });
   const hidden = await capture();
   await hiddenText.evaluate((style) => style.remove());
-  const offsets = await page.evaluate(async ({ visible, hidden, dates }) => {
+  const offsets = await page.evaluate(async ({ visible, hidden, targets }) => {
     async function pixels(png) {
       const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
       const ctx = new OffscreenCanvas(image.width, image.height).getContext("2d");
@@ -176,7 +182,7 @@ const assertDateInkCentred = async (page) => {
     }
     const [painted, blank] = await Promise.all([pixels(visible), pixels(hidden)]);
     const scale = devicePixelRatio;
-    return dates.map(({ date, box }) => {
+    return targets.map(({ name, box }) => {
       let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
       for (let y = Math.ceil(box.top * scale); y < Math.floor(box.bottom * scale); y++) {
         for (let x = Math.ceil(box.left * scale); x < Math.floor(box.right * scale); x++) {
@@ -189,15 +195,20 @@ const assertDateInkCentred = async (page) => {
         }
       }
       return {
-        date,
+        name,
         x: (left + right + 1) / (2 * scale) - (box.left + box.width / 2),
         y: (top + bottom + 1) / (2 * scale) - (box.top + box.height / 2),
+        top: top / scale,
+        bottom: (bottom + 1) / scale,
       };
     });
-  }, { visible, hidden, dates });
-  for (const { date, x, y } of offsets) {
-    assert.ok(Math.abs(x) <= 1 && Math.abs(y) <= 0.8, `${date} glyph centre is offset by (${x}, ${y}) CSS pixels`);
+  }, { visible, hidden, targets: [...dates, ...clockBoxes] });
+  for (const { name, x, y } of offsets.slice(0, dates.length)) {
+    assert.ok(Math.abs(x) <= 1 && Math.abs(y) <= 0.8, `${name} glyph centre is offset by (${x}, ${y}) CSS pixels`);
   }
+  const [main, period, seconds] = offsets.slice(dates.length);
+  assert.ok(Math.abs(main.top - period.top) <= 0.8, `the main digits and AM/PM ink tops line up: ${main.top}, ${period.top}`);
+  assert.ok(Math.abs(main.bottom - seconds.bottom) <= 0.8, `the main digits and seconds ink bottoms line up: ${main.bottom}, ${seconds.bottom}`);
 };
 
 /** 路由已经打开（或由浏览器后退/前进回到）这个 guid */
@@ -285,6 +296,61 @@ try {
   await card.waitFor();
   assert.equal(await card.isVisible(), true);
 
+  const clock = card.getByRole("region", { name: "时间" });
+  assert.equal(await clock.count(), 1, "the reading widget has one clock");
+  assert.equal(await clock.getByText("SHANGHAI", { exact: true }).count(), 1);
+  assert.equal(await clock.getByText("U+8", { exact: true }).count(), 1);
+  assert.match(await clock.getByRole("time").textContent(), /12:00:00 PM/);
+
+  await card.evaluate(async (frame) => {
+    await Promise.all(frame.getAnimations().map((animation) => animation.finished));
+  });
+  const clockLayout = await card.evaluate((frame) => {
+    const box = (selector) => frame.querySelector(selector).getBoundingClientRect();
+    const style = (selector) => getComputedStyle(frame.querySelector(selector));
+    const columns = (selector) => Array.from(frame.querySelectorAll(selector), (node) => {
+      const { x, width } = node.getBoundingClientRect();
+      return x + width / 2;
+    });
+    return {
+      main: box(".issue-clock-main").toJSON(),
+      header: box(".issue-clock-header").toJSON(),
+      face: box(".issue-clock-face").toJSON(),
+      right: box(".issue-clock-right").toJSON(),
+      hairline: box(".issue-clock-hairline").toJSON(),
+      divider: box(".issue-widget-divider").toJSON(),
+      clock: box(".issue-clock").toJSON(),
+      calendar: box(".issue-calendar-head").toJSON(),
+      calendarSection: box(".issue-calendar").toJSON(),
+      body: box(".issue-widget-body").toJSON(),
+      periodColumns: columns(".issue-clock-period > span"),
+      secondColumns: columns(".issue-clock-seconds > span"),
+      periodBorder: style(".issue-clock-period").borderTopWidth,
+      periodBackground: style(".issue-clock-period").backgroundColor,
+      breathing: style(".issue-clock-dot").animationDuration,
+    };
+  });
+  const near = (actual, expected, message) =>
+    assert.ok(Math.abs(actual - expected) < 0.1, `${message}: expected ${expected}, got ${actual}`);
+  near(clockLayout.divider.height, 2, "the widgets use a 2px divider");
+  assert.equal(clockLayout.divider.width, clockLayout.body.width, "the divider spans the card interior");
+  near(clockLayout.divider.top - clockLayout.clock.bottom, 4, "the divider leaves space above");
+  near(clockLayout.calendarSection.top - clockLayout.divider.bottom, 4, "the divider leaves space below");
+  assert.ok(clockLayout.header.bottom < clockLayout.main.top && clockLayout.main.bottom < clockLayout.divider.top);
+  assert.ok(clockLayout.calendar.top > clockLayout.divider.bottom, "the calendar follows the clock");
+  near(clockLayout.hairline.height, 1, "the clock uses a 1px hairline");
+  near(clockLayout.hairline.width, clockLayout.calendar.width * 0.8, "the hairline uses 80% of the inner width");
+  for (const row of [clockLayout.header, clockLayout.face]) {
+    assert.equal(row.left, clockLayout.hairline.left, "both clock rows start at the hairline");
+    assert.equal(row.right, clockLayout.hairline.right, "both clock rows end at the hairline");
+  }
+  assert.equal(clockLayout.right.top, clockLayout.main.top);
+  assert.equal(clockLayout.right.bottom, clockLayout.main.bottom);
+  assert.deepEqual(clockLayout.periodColumns, clockLayout.secondColumns, "AM/PM and seconds share character centres");
+  assert.equal(clockLayout.periodBorder, "0px");
+  assert.equal(clockLayout.periodBackground, "rgba(0, 0, 0, 0)");
+  assert.equal(clockLayout.breathing, "2.4s");
+
   // 位置：双层吸顶栏下方、右上角贴边；正文保持居中
   const header = await page.locator("[data-reader-header]").boundingBox();
   const column = await page.locator("[data-reader-column]").boundingBox();
@@ -296,6 +362,7 @@ try {
 
   // 日历结构：设备当月、周一至周日、首尾空白格
   const tokens = await tokensOf(page);
+  const periodColor = await clock.locator(".issue-clock-period").evaluate((node) => getComputedStyle(node).color);
   assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年9月", "the card initially shows the device month");
   assert.deepEqual(await page.locator(".issue-calendar-weekdays span").allInnerTexts(), ["一", "二", "三", "四", "五", "六", "日"]);
   const grid = page.locator("[data-issue-calendar] .issue-calendar-grid > *");
@@ -578,6 +645,7 @@ try {
   await openIssue(darkPage, "2026-09-30");
   await darkPage.locator("[data-issue-widget-frame]").waitFor();
   const darkTokens = await tokensOf(darkPage);
+  assert.notEqual(await darkPage.locator(".issue-clock-period").evaluate((node) => getComputedStyle(node).color), periodColor, "the clock accent follows the generic dark theme");
   assert.equal(hexToRgb(darkTokens.card), "rgb(45, 45, 45)", "the dark reading page uses Windows Dark");
   assert.equal(await darkPage.locator("[data-issue-widget-frame]").evaluate((node) => getComputedStyle(node).backgroundColor), hexToRgb(darkTokens.card), "the frame follows the current generic theme in dark mode");
   const darkToday = await dayStyle(darkPage, "2026-09-30");
@@ -626,6 +694,7 @@ try {
   await juyaPage.locator('[data-zoom-content] [data-juya-variant="folio-light"]').waitFor();
   await juyaPage.locator("[data-issue-widget]").waitFor();
   const juyaTokens = await tokensOf(juyaPage);
+  assert.equal(await juyaPage.locator(".issue-clock-period").evaluate((node) => getComputedStyle(node).color), periodColor, "a customised issue inherits the generic clock colours");
   assert.equal(await juyaPage.locator("[data-issue-widget-frame]").count(), 1, "the widget keeps working on a customised issue");
   assert.equal(await juyaPage.locator("[data-issue-widget-frame]").evaluate((node) => getComputedStyle(node).backgroundColor), hexToRgb(juyaTokens.card), "a customised issue keeps the generic frame colours");
   const juyaToday = await dayStyle(juyaPage, "2026-09-02");
@@ -675,6 +744,8 @@ try {
   // 点三点：从右上角临时展开，可覆盖部分正文
   await narrowPage.locator("[data-issue-widget-capsule]").click();
   await narrowFrame.waitFor();
+  assert.equal(await narrowFrame.getByRole("region", { name: "时间" }).isVisible(), true, "the clock opens with the calendar");
+  assert.equal(await narrowFrame.locator(".issue-clock-dot").evaluate((node) => getComputedStyle(node).animationName), "none", "reduced motion keeps the clock dot still");
   assert.equal(await narrowWidget.getAttribute("data-expanded"), "true", "the three-dot capsule expands the card");
   assert.equal(await narrowPage.locator("[data-calendar-title]").innerText(), "2026年9月");
   const narrowColumn = await narrowPage.locator("[data-reader-column]").boundingBox();
@@ -1112,9 +1183,9 @@ try {
   assert.equal(await duplicatePage.evaluate(() => window.scrollY), 220);
   await duplicate.context.close();
 
-  // Claude Design 在 175% 像素比例下逐个检查单、双位日期，包括实心和描边状态。
+  // Claude Design 在 175% 像素比例下检查时钟字高与日期数字的可见对齐。
   const optical = await controlledPage(browser, {
-    now: "2026-12-02T04:00:00Z",
+    now: "2026-12-02T07:08:49Z",
     settings: { ...LIGHT_SETTINGS, lightThemeId: "claude-design" },
     items: ["2026-12-01", "2026-12-02", "2026-12-10", "2026-12-21"].map((date) => issue(date)),
     hash: `#/issue/${encodeURIComponent(guidOf("2026-12-01"))}`,
@@ -1128,11 +1199,63 @@ try {
     animations: "disabled",
     scale: "device",
   });
-  await assertDateInkCentred(optical.page);
+  await assertWidgetInkAlignment(optical.page);
   await optical.context.close();
 
+  const directHash = `#/issue/${encodeURIComponent(guidOf("2026-09-02"))}`;
+  for (const [timezoneId, now, expected] of [
+    ["UTC", "2026-09-02T00:07:09Z", /UTC U\+0 12:07:09 AM/],
+    ["GMT", "2026-09-02T00:07:09Z", /UTC U\+0 12:07:09 AM/],
+    ["Etc/GMT+5", "2026-09-02T06:07:09Z", /LOCAL U-5 01:07:09 AM/],
+    ["Europe/London", "2026-01-14T08:07:09Z", /LONDON U\+0 08:07:09 AM/],
+    ["Asia/Kolkata", "2026-09-02T06:27:08Z", /U\+5:30 11:57:08 AM/],
+    ["Asia/Kathmandu", "2026-09-02T06:27:08Z", /U\+5:45 12:12:08 PM/],
+    ["America/St_Johns", "2026-01-14T08:07:09Z", /U-3:30 04:37:09 AM/],
+  ]) {
+    const zone = await controlledPage(browser, { now, timezoneId, hash: directHash });
+    const time = zone.page.getByRole("region", { name: "时间" }).getByRole("time");
+    await time.waitFor();
+    assert.match(await time.textContent(), expected, `the clock formats local time in ${timezoneId}`);
+    await zone.context.close();
+  }
+
+  const daylight = await controlledPage(browser, {
+    now: "2026-03-08T06:59:00Z",
+    timezoneId: "America/New_York",
+    reducedMotion: "reduce",
+    tickingClock: true,
+    hash: directHash,
+  });
+  const daylightPage = daylight.page;
+  const daylightTime = daylightPage.locator(".issue-clock time");
+  await daylightTime.waitFor();
+  await daylightPage.clock.pauseAt("2026-03-08T06:59:58Z");
+  assert.match(await daylightTime.textContent(), /NEW YORK U-5 01:59:58 AM/);
+  await daylightPage.clock.runFor(2000);
+  assert.match(await daylightTime.textContent(), /NEW YORK U-4 03:00:00 AM/, "the local clock follows the daylight-saving boundary");
+
+  await daylightPage.getByRole("button", { name: "收起阅读小组件" }).press("Enter");
+  await daylightPage.clock.runFor(3000);
+  assert.match(await daylightTime.textContent(), /03:00:00 AM/, "the collapsed clock stops refreshing");
+  await daylightPage.getByRole("button", { name: "展开阅读小组件" }).press("Enter");
+  assert.match(await daylightTime.textContent(), /03:00:03 AM/, "the reopened clock immediately shows current time");
+
+  // Headless tabs may stay visible. Set the browser visibility boundary deterministically.
+  await daylightPage.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await daylightPage.clock.runFor(4000);
+  assert.match(await daylightTime.textContent(), /03:00:03 AM/, "a background tab stops refreshing");
+  await daylightPage.evaluate(() => {
+    Reflect.deleteProperty(document, "visibilityState");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert.match(await daylightTime.textContent(), /03:00:07 AM/, "the foreground clock resumes at current time");
+  await daylight.context.close();
+
   assert.deepEqual(pageErrors, [], "the reading pages report no errors");
-  console.log(`PASS calendar widget, date states and device-month rollover, responsive layout and keyboard focus, issue navigation and per-entry scroll restoration; evidence: ${output}`);
+  console.log(`PASS local clock, calendar and device-month rollover, responsive layout and keyboard focus, issue navigation and per-entry scroll restoration; evidence: ${output}`);
 } finally {
   await browser?.close();
   await new Promise((next) => server.close(next));

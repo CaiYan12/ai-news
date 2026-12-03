@@ -1,0 +1,121 @@
+/* 时钟与日历共用浮窗的内容边距，时钟其余外观可单独覆盖。 */
+.issue-clock {
+  padding: 4px var(--issue-widget-content-inset) 12px;
+  color: var(--t-text);
+}
+
+.issue-clock-header,
+.issue-clock-hairline,
+.issue-clock-face {
+  inline-size: var(--issue-clock-content-width, 80%);
+  margin-inline: auto;
+}
+
+.issue-clock-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--t-text-secondary);
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.issue-clock-dot {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--t-accent);
+  box-shadow: 0 0 5px var(--t-accent);
+  animation: issue-clock-breathe 2.4s ease-in-out infinite;
+}
+
+.issue-widget[data-expanded="false"] .issue-clock-dot {
+  animation-play-state: paused;
+}
+
+.issue-clock-region {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.issue-clock-offset {
+  flex: none;
+  font-family: ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-clock-hairline {
+  block-size: 1px;
+  margin-block: 6px 8px;
+  background: var(--t-border);
+}
+
+.issue-clock-face {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.issue-clock-main {
+  font-size: var(--issue-clock-main-size, 30px);
+  font-weight: 700;
+  line-height: 0.92;
+  white-space: nowrap;
+}
+
+.issue-clock-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: var(--issue-clock-pair-size, 12.5px);
+  font-weight: 600;
+  line-height: 0.92;
+}
+
+.issue-clock-pair {
+  display: grid;
+  grid-template-columns: repeat(2, 0.9em);
+  text-align: center;
+}
+
+.issue-clock-main,
+.issue-clock-pair > span {
+  text-box: trim-both cap alphabetic;
+}
+
+.issue-clock-period {
+  color: var(--t-accent);
+  /* 小字在 Claude Design 浅色等主题上需要更深的同色系强调色。 */
+  color: color-mix(in srgb, var(--t-accent) 70%, var(--t-text));
+}
+
+.issue-clock-seconds {
+  color: var(--t-text-secondary);
+}
+
+@keyframes issue-clock-breathe {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(0.85);
+    box-shadow: 0 0 2px var(--t-accent);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+    box-shadow: 0 0 7px var(--t-accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-clock-dot {
+    animation: none;
+    box-shadow: none;
+  }
+}

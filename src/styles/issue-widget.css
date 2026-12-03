@@ -1,12 +1,12 @@
-/* ---- 阅读页小组件浮窗 + 期号日历
-   边界：.issue-widget 负责固定位置、开合与承载；.issue-calendar 负责月份、日期状态和换期。
-   外观只读通用主题 token（--t-*），不引用任何橘鸦定制风格的选择器，因此启用定制风格时外观不变。
-   每套风格的后续定制应分别覆盖这两层，未覆盖的部分继续继承这里的默认值。 */
+/* ---- 阅读页小组件浮窗与期号日历
+   浮窗负责固定位置、开合、承载和分隔，小组件各自负责自己的内容与外观。
+   外框与日历从通用主题取色，橘鸦定制风格可以分别覆盖。 */
 
 .issue-widget {
   /* 尺寸与贴边由组件注入，JS 判断右侧留白时使用同一组数值 */
   --issue-widget-width: 224px;
   --issue-widget-inset: 12px;
+  --issue-widget-content-inset: 10px;
   position: fixed;
   z-index: 30;
   top: var(--issue-widget-top);
@@ -59,6 +59,13 @@
   overscroll-behavior-y: contain;
 }
 
+.issue-widget-divider {
+  margin: 4px 0;
+  block-size: 2px;
+  border: 0;
+  background: var(--t-border);
+}
+
 /* 圆钮基态：外框层与日历层各写一条，后续风格可以只覆盖其中一层。
    grid + place-items 让图标在按钮里两个方向都居中，与字号和行高无关。 */
 .issue-widget-chrome button,
@@ -107,7 +114,7 @@
 }
 
 .issue-calendar {
-  padding: 2px 10px 10px;
+  padding: 6px var(--issue-widget-content-inset) 10px;
 }
 
 .issue-calendar-head {
