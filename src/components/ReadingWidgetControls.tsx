@@ -1,12 +1,13 @@
-import { useId, type KeyboardEvent } from "react";
+import { useId, type KeyboardEvent, type ReactNode } from "react";
 import type { ReadingWidgetSettings } from "../shared/types";
 import { useAppStore } from "../stores/useAppStore";
 import { SettingOptionButton } from "./SettingOptionButton";
 
-function Toggle({ label, checked, onChange }: {
+function Toggle({ label, checked, onChange, controlsId }: {
 	label: string;
 	checked: boolean;
 	onChange: (checked: boolean) => void;
+	controlsId?: string;
 }): JSX.Element {
 	return (
 		<label className="flex min-h-9 cursor-pointer items-center justify-between gap-3 text-sm text-text">
@@ -14,6 +15,7 @@ function Toggle({ label, checked, onChange }: {
 			<input
 				type="checkbox"
 				role="switch"
+				aria-controls={controlsId}
 				checked={checked}
 				onChange={(event) => onChange(event.target.checked)}
 				className="peer sr-only"
@@ -25,6 +27,38 @@ function Toggle({ label, checked, onChange }: {
 				<span className="size-3 rounded-full bg-current motion-safe:transition-transform motion-safe:duration-[160ms] motion-safe:ease-[var(--ease-out)]" />
 			</span>
 		</label>
+	);
+}
+
+function WidgetSettingsGroup({ label, enabled, onChange, children }: {
+	label: string;
+	enabled: boolean;
+	onChange: (enabled: boolean) => void;
+	children: ReactNode;
+}): JSX.Element {
+	const detailsId = useId();
+	return (
+		<div className="rounded-card border border-border p-3" role="group" aria-label={`${label}设置`}>
+			<Toggle label={label} checked={enabled} onChange={onChange} controlsId={detailsId} />
+			<WidgetSettingsCollapse id={detailsId} open={enabled} className="space-y-2 pt-2">
+				{children}
+			</WidgetSettingsCollapse>
+		</div>
+	);
+}
+
+function WidgetSettingsCollapse({ id, open, className, children }: {
+	id: string;
+	open: boolean;
+	className: string;
+	children: ReactNode;
+}): JSX.Element {
+	return (
+		<div id={id} className="widget-settings-collapse" data-open={open} inert={!open} aria-hidden={!open}>
+			<div>
+				<div className={className}>{children}</div>
+			</div>
+		</div>
 	);
 }
 
@@ -73,6 +107,7 @@ function Choices<T extends string>({ label, value, options, onChange }: {
 }
 
 export function ReadingWidgetControls(): JSX.Element {
+	const widgetsId = useId();
 	const widgets = useAppStore((state) => state.settings.readingWidgets);
 	const updateSettings = useAppStore((state) => state.updateSettings);
 	const { clock, calendar } = widgets;
@@ -83,45 +118,45 @@ export function ReadingWidgetControls(): JSX.Element {
 	const updateCalendar = (patch: Partial<typeof calendar>): void => update({ calendar: { ...calendar, ...patch } });
 
 	return (
-		<div className="space-y-3">
+		<div>
 			<div className="border-e border-transparent pe-3">
-				<Toggle label="启用小组件浮窗" checked={widgets.enabled} onChange={(enabled) => update({ enabled })} />
+				<Toggle label="启用小组件浮窗" checked={widgets.enabled} onChange={(enabled) => update({ enabled })} controlsId={widgetsId} />
 			</div>
-			<div className="space-y-2 rounded-card border border-border p-3" role="group" aria-label="本地时钟设置">
-				<Toggle label="本地时钟" checked={clock.enabled} onChange={(enabled) => updateClock({ enabled })} />
-				<Choices
-					label="小时制"
-					value={clock.hourCycle}
-					options={[
-						{ value: "12h", label: "12 小时制" },
-						{ value: "24h", label: "24 小时制" },
-					]}
-					onChange={(hourCycle) => updateClock({ hourCycle })}
-				/>
-				<Toggle label="显示秒数" checked={clock.showSeconds} onChange={(showSeconds) => updateClock({ showSeconds })} />
-				<Toggle label="显示地区与 UTC 偏移" checked={clock.showZone} onChange={(showZone) => updateClock({ showZone })} />
-			</div>
-			<div className="space-y-2 rounded-card border border-border p-3" role="group" aria-label="期号日历设置">
-				<Toggle label="期号日历" checked={calendar.enabled} onChange={(enabled) => updateCalendar({ enabled })} />
-				<Choices
-					label="每周起始日"
-					value={calendar.weekStartsOn}
-					options={[
-						{ value: "monday", label: "周一" },
-						{ value: "sunday", label: "周日" },
-					]}
-					onChange={(weekStartsOn) => updateCalendar({ weekStartsOn })}
-				/>
-				<Choices
-					label="初始月份"
-					value={calendar.initialMonth}
-					options={[
-						{ value: "device", label: "设备当前月" },
-						{ value: "issue", label: "当前期号所在月" },
-					]}
-					onChange={(initialMonth) => updateCalendar({ initialMonth })}
-				/>
-			</div>
+			<WidgetSettingsCollapse id={widgetsId} open={widgets.enabled} className="space-y-3 pt-3">
+				<WidgetSettingsGroup label="本地时钟" enabled={clock.enabled} onChange={(enabled) => updateClock({ enabled })}>
+					<Choices
+						label="小时制"
+						value={clock.hourCycle}
+						options={[
+							{ value: "12h", label: "12 小时制" },
+							{ value: "24h", label: "24 小时制" },
+						]}
+						onChange={(hourCycle) => updateClock({ hourCycle })}
+					/>
+					<Toggle label="显示秒数" checked={clock.showSeconds} onChange={(showSeconds) => updateClock({ showSeconds })} />
+					<Toggle label="显示地区与 UTC 偏移" checked={clock.showZone} onChange={(showZone) => updateClock({ showZone })} />
+				</WidgetSettingsGroup>
+				<WidgetSettingsGroup label="期号日历" enabled={calendar.enabled} onChange={(enabled) => updateCalendar({ enabled })}>
+					<Choices
+						label="每周起始日"
+						value={calendar.weekStartsOn}
+						options={[
+							{ value: "monday", label: "周一" },
+							{ value: "sunday", label: "周日" },
+						]}
+						onChange={(weekStartsOn) => updateCalendar({ weekStartsOn })}
+					/>
+					<Choices
+						label="初始月份"
+						value={calendar.initialMonth}
+						options={[
+							{ value: "device", label: "设备当前月" },
+							{ value: "issue", label: "当前期号所在月" },
+						]}
+						onChange={(initialMonth) => updateCalendar({ initialMonth })}
+					/>
+				</WidgetSettingsGroup>
+			</WidgetSettingsCollapse>
 		</div>
 	);
 }
