@@ -20,6 +20,7 @@
   inline-size: 6px;
   block-size: 6px;
   border-radius: 50%;
+  color: var(--t-accent);
   background: currentColor;
   animation: issue-clock-breathe 2.4s ease-in-out infinite;
 }
@@ -98,7 +99,7 @@
   50% {
     opacity: 1;
     transform: scale(1.15);
-    box-shadow: 0 0 7px currentColor;
+    box-shadow: 0 0 8px 1px currentColor;
   }
 }
 

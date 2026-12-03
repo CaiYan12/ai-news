@@ -370,6 +370,19 @@ try {
 
   // 日历结构：设备当月、周一至周日、首尾空白格
   const tokens = await tokensOf(page);
+  const breathingLight = await card.locator(".issue-clock-dot").evaluate((dot) => {
+    const animation = dot.getAnimations()[0];
+    animation.pause();
+    animation.currentTime = 0;
+    const lowGlow = getComputedStyle(dot).boxShadow;
+    animation.currentTime = 1200;
+    const { backgroundColor, boxShadow: peakGlow } = getComputedStyle(dot);
+    animation.play();
+    return { backgroundColor, lowGlow, peakGlow };
+  });
+  assert.equal(breathingLight.backgroundColor, hexToRgb(tokens.accent), "the clock dot uses the active theme accent");
+  assert.ok(breathingLight.peakGlow.includes(breathingLight.backgroundColor), "the glow uses the same theme accent");
+  assert.notEqual(breathingLight.lowGlow, breathingLight.peakGlow, "the glow grows and fades as the dot breathes");
   const periodColor = await clock.locator(".issue-clock-period").evaluate((node) => getComputedStyle(node).color);
   assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年9月", "the card initially shows the device month");
   assert.deepEqual(await page.locator(".issue-calendar-weekdays span").allInnerTexts(), ["一", "二", "三", "四", "五", "六", "日"]);
@@ -753,7 +766,11 @@ try {
   await narrowPage.locator("[data-issue-widget-capsule]").click();
   await narrowFrame.waitFor();
   assert.equal(await narrowFrame.getByRole("region", { name: "时间" }).isVisible(), true, "the clock opens with the calendar");
-  assert.equal(await narrowFrame.locator(".issue-clock-dot").evaluate((node) => getComputedStyle(node).animationName), "none", "reduced motion keeps the clock dot still");
+  const quietLight = await narrowFrame.locator(".issue-clock-dot").evaluate((node) => {
+    const { animationName, boxShadow } = getComputedStyle(node);
+    return { animationName, boxShadow };
+  });
+  assert.deepEqual(quietLight, { animationName: "none", boxShadow: "none" }, "reduced motion shows a still clock dot without the pulsing glow");
   assert.equal(await narrowWidget.getAttribute("data-expanded"), "true", "the three-dot capsule expands the card");
   assert.equal(await narrowPage.locator("[data-calendar-title]").innerText(), "2026年9月");
   const narrowColumn = await narrowPage.locator("[data-reader-column]").boundingBox();
