@@ -41,7 +41,7 @@
 
 .issue-clock-offset {
   flex: none;
-  font-family: ui-monospace, monospace;
+  font-family: Consolas, "SFMono-Regular", Menlo, "Liberation Mono", "DejaVu Sans Mono", monospace;
   font-variant-numeric: tabular-nums;
 }
 
