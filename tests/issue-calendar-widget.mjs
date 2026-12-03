@@ -1243,6 +1243,16 @@ try {
     highlightFill: hexToRgb((await tokensOf(optical.page)).chip),
     highlightDiameter: ["22px", "22px"],
   }, "hovering at the edge of the hit target only highlights the circle around the icon");
+  const hoverGaps = await collapseHover.evaluate((button) => {
+    const card = button.closest("[data-issue-widget-frame]").getBoundingClientRect();
+    const target = button.getBoundingClientRect();
+    const circle = getComputedStyle(button, "::before");
+    return {
+      top: target.top - card.top + (target.height - parseFloat(circle.height)) / 2,
+      right: card.right - target.right + (target.width - parseFloat(circle.width)) / 2,
+    };
+  });
+  assert.ok(Math.abs(hoverGaps.top - hoverGaps.right) <= 0.1, `the hover circle has equal corner insets: ${JSON.stringify(hoverGaps)}`);
   await optical.context.close();
 
   const directHash = `#/issue/${encodeURIComponent(guidOf("2026-09-02"))}`;

@@ -10,6 +10,7 @@
   --issue-calendar-nav-size: 22px;
   --issue-widget-collapse-size: 32px;
   --issue-widget-collapse-icon-size: 14px;
+  --issue-widget-collapse-hit-outset: calc((var(--issue-widget-collapse-size) - var(--issue-widget-collapse-icon-size)) / 2);
   --issue-widget-content-edge: calc(var(--issue-widget-content-inset) + var(--issue-calendar-nav-size) / 2);
   position: fixed;
   z-index: 30;
@@ -56,6 +57,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 热区居中外扩后，上方留白与右侧留白取同一距离。 */
+  padding-block-start: max(0px, calc(var(--issue-widget-content-edge) - var(--issue-widget-collapse-hit-outset)));
   padding-inline: var(--issue-widget-content-edge);
 }
 
@@ -89,7 +92,7 @@
   inline-size: var(--issue-widget-collapse-size);
   block-size: var(--issue-widget-collapse-size);
   /* 以图标右缘排版，额外热区仍围绕图标居中。 */
-  margin-inline-end: calc((var(--issue-widget-collapse-icon-size) - var(--issue-widget-collapse-size)) / 2);
+  margin-inline-end: calc(0px - var(--issue-widget-collapse-hit-outset));
 }
 
 .issue-widget-collapse::before,
