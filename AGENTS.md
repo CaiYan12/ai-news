@@ -15,7 +15,7 @@
 - 交付本地预览链接前，核对服务使用的检出目录、`HEAD` 和实际监听端口。通过用户使用的启动入口打开一期阅读页，验证本次改动的交互。见 [本地运行与检查](README.md#本地运行与检查)。
 - 在临时工作树内验收时，从首轮检查起用 `AI_NEWS_EVIDENCE` 将截图与日志写到工作树外的持久目录，使用绝对路径。见 [验收输出示例](docs/experience-tests.md#calendar-visual-acceptance-on-windows)。
 - 清理工作树前，核对归属、未提交文件和提交是否已合并。使用 Codex 的归档工具处理其管理的工作树。用户手动删除目录后，先用 `git worktree prune --dry-run --verbose --expire now` 核对待清理的登记，再清理并用 `git worktree list` 复查。
-- 展开浮窗、迷你浮窗、缩放控件和返回顶部按钮的阴影在鼠标移入及移出时均过渡 100 ms。修改这些交互时运行 `pnpm test:calendar-widget`。
+- 实现或复审设置控件、小组件布局、阅读浮层动效时，按[设置与阅读控件验收](docs/experience-tests.md#settings-and-reader-controls)检查复用、配置组合和双向过渡。
 
 ## Agent skills
 

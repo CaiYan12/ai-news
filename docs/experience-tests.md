@@ -16,6 +16,14 @@ Run `pnpm install --frozen-lockfile`, `pnpm check`, and `pnpm build` first. `pnp
 
 The same suite checks the reading-page clock above the calendar. It exercises the device time zone, fractional UTC offsets, a daylight-saving change, and resuming after the floating card or tab becomes visible again. It checks the shared alignment of the clock and calendar, the 32px collapse target on the UTC row and above the scrollable area, the full-width divider and its spacing, the aligned AM/PM and seconds, generic theme inheritance and the static indicator with reduced motion.
 
+## Settings and reader controls
+
+- **Settings review.** For each new control, inspect the existing controls in `SettingsDrawer.tsx` and `ReadingWidgetControls.tsx`. Reuse the matching control or extract the shared rendering and transitions. In the review, name the shared component or identify the interaction the existing component cannot support. For example, the display fields and clock format share `SettingOptionButton` while keeping independent toggles and exclusive selection respectively. Check keyboard behavior for the resulting control.
+- **Layout preview.** Before sharing the first preview of a widget layout change, open a reading issue at desktop and narrow widths (390px). Check both widgets enabled, seconds and time zone hidden together, clock only, and calendar only. Verify that the compact clock shares the collapse row, AM/PM stays beside the time with seconds hidden, and removing content closes up the space. Check 10px on each side of the divider and a 14px bottom inset even with only one widget visible. When changing widget settings visibility, verify that switching off a widget collapses its options to zero height, switching off the master collapses both groups, and switching them back on restores saved choices.
+- **Motion review.** Trigger both directions of every changed transition in the browser and repeat with reduced motion. For Back to Top, scroll down until the button appears, return to the top by scrolling manually and by clicking the button, then scroll down again after each exit. Confirm that it fades and moves out, cannot receive focus when hidden, and hides immediately with reduced motion. The expanded widget, mini widget, zoom control and Back to Top use a 100ms shadow transition on pointer entry and exit.
+
+After building, run `pnpm test:calendar-widget` for these changes. The existing [Pages CI](../.github/workflows/pages.yml) runs the same suite, which checks settings appearance and keyboard behavior, switch alignment, compact and single-widget spacing, settings collapse, and Back to Top entry and exit.
+
 ## Calendar visual acceptance on Windows
 
 For changes to calendar typography or icon alignment, build the checkout under review and run the suite with installed Chrome before signing off. The test uses a separate, headless browser context with a controlled feed.
