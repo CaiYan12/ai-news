@@ -298,8 +298,8 @@ try {
 
   const clock = card.getByRole("region", { name: "时间" });
   assert.equal(await clock.count(), 1, "the reading widget has one clock");
-  assert.equal(await clock.getByText("SHANGHAI", { exact: true }).count(), 1);
-  assert.equal(await clock.getByText("UTC+8", { exact: true }).count(), 1);
+  assert.equal(await card.getByText("SHANGHAI", { exact: true }).count(), 1);
+  assert.equal(await card.getByText("UTC+8", { exact: true }).count(), 1);
   assert.match(await clock.getByRole("time").textContent(), /12:00:00 PM/);
 
   await card.evaluate(async (frame) => {
@@ -325,6 +325,8 @@ try {
       previous: box("[data-calendar-prev]").toJSON(),
       next: box("[data-calendar-next]").toJSON(),
       collapse: box("[data-widget-collapse]").toJSON(),
+      collapseIcon: box("[data-widget-collapse] svg").toJSON(),
+      offset: box(".issue-clock-offset").toJSON(),
       periodColumns: columns(".issue-clock-period > span"),
       secondColumns: columns(".issue-clock-seconds > span"),
       periodBorder: style(".issue-clock-period").borderTopWidth,
@@ -341,13 +343,15 @@ try {
   assert.ok(clockLayout.header.bottom < clockLayout.main.top && clockLayout.main.bottom < clockLayout.divider.top);
   assert.ok(clockLayout.calendar.top > clockLayout.divider.bottom, "the calendar follows the clock");
   const centreX = ({ left, width }) => left + width / 2;
+  const centreY = ({ top, height }) => top + height / 2;
   for (const row of [clockLayout.header, clockLayout.face]) {
     near(row.left, centreX(clockLayout.previous), "both clock rows follow the left calendar edge");
-    near(row.right, centreX(clockLayout.next), "both clock rows follow the right calendar edge");
   }
-  near(centreX(clockLayout.collapse), centreX(clockLayout.next), "the collapse control shares the calendar's right edge");
+  near(clockLayout.face.right, centreX(clockLayout.next), "the clock face follows the right calendar edge");
+  near(clockLayout.collapseIcon.right, clockLayout.face.right, "the icon's right edge lines up with the clock face");
+  near(centreY(clockLayout.collapseIcon), centreY(clockLayout.offset), "collapse and UTC share the header row");
+  assert.ok(clockLayout.offset.right < clockLayout.collapse.left, "the offset clears the collapse target");
   assert.ok(clockLayout.collapse.width >= 32 && clockLayout.collapse.height >= 32);
-  near(clockLayout.face.top - clockLayout.header.bottom, 7, "spacing separates the clock rows");
   assert.equal(clockLayout.right.top, clockLayout.main.top);
   assert.equal(clockLayout.right.bottom, clockLayout.main.bottom);
   assert.deepEqual(clockLayout.periodColumns, clockLayout.secondColumns, "AM/PM and seconds share character centres");
@@ -1136,6 +1140,8 @@ try {
   assert.equal(await landscapePage.evaluate(() => scrollY), 0, "scrolling the calendar keeps the article in place");
   const landscapeFrame = await landscapePage.locator("[data-issue-widget-frame]").boundingBox();
   assert.ok(landscapeFrame.y + landscapeFrame.height <= 300);
+  const landscapeButton = await landscapeCollapse.boundingBox();
+  assert.ok(landscapeButton.y >= landscapeFrame.y && landscapeButton.y + landscapeButton.height <= 300, "the collapse control remains on screen after scrolling");
   await landscapePage.screenshot({ path: resolve(output, "844x300-last-calendar-row.png"), animations: "disabled" });
   await selectDate(landscapePage, "2026-03-31", guidOf("2026-03-31"));
   await landscapeCapsule.waitFor();

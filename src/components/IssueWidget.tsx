@@ -42,7 +42,7 @@ interface Props {
 	/** 整个浮窗的无障碍名称 */
 	label: string;
 	readingGuid: string;
-	children: (expanded: boolean) => ReactNode;
+	children: (expanded: boolean, collapseControl: ReactNode) => ReactNode;
 }
 
 /** 阅读页小组件浮窗：随视口固定，锚在双层吸顶栏下方的右上角。
@@ -168,19 +168,20 @@ export function IssueWidget({ label, readingGuid, children }: Props): JSX.Elemen
 				// 收起态只是隐藏：小组件保持挂载，但焦点与读屏都不能进去
 				inert={!expanded}
 			>
-				<div className="issue-widget-chrome">
+				{children(
+					expanded,
 					<button
 						ref={collapseButton}
+						className="issue-widget-collapse"
 						type="button"
 						data-widget-collapse=""
 						aria-label={`收起${label}`}
 						title={`收起${label}`}
 						onClick={collapse}
 					>
-						<Minimize2 size={14} aria-hidden="true" />
-					</button>
-				</div>
-				<div className="issue-widget-body">{children(expanded)}</div>
+						<Minimize2 aria-hidden="true" />
+					</button>,
+				)}
 			</div>
 			{!expanded && (
 				<button

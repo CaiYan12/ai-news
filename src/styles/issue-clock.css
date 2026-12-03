@@ -1,10 +1,12 @@
 /* 时钟沿日历箭头的视觉边线排版，时钟其余外观可单独覆盖。 */
 .issue-clock {
-  padding: 1px var(--issue-widget-content-edge) 8px;
+  padding: 3px var(--issue-widget-content-edge) 8px;
   color: var(--t-text);
 }
 
 .issue-clock-header {
+  flex: 1;
+  min-inline-size: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -46,7 +48,6 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  margin-block-start: 7px;
   font-variant-numeric: lining-nums tabular-nums;
 }
 
@@ -68,8 +69,8 @@
 
 .issue-clock-pair {
   display: grid;
-  grid-template-columns: repeat(2, 0.74em);
-  padding-inline: 0.08em;
+  grid-template-columns: repeat(2, 1ch);
+  padding-inline: 0.13em;
   text-align: center;
 }
 

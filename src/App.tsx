@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useAppStore } from "./stores/useAppStore";
 import { TopBar } from "./components/TopBar";
 import { FilterBar } from "./components/FilterBar";
@@ -9,10 +9,35 @@ import { Footer } from "./components/Footer";
 import { BackToTop } from "./components/BackToTop";
 import { ZoomWidget } from "./components/ZoomWidget";
 import { IssueWidget } from "./components/IssueWidget";
-import { IssueClock } from "./components/IssueClock";
+import { IssueClock, IssueClockHeader, useIssueClock } from "./components/IssueClock";
 import { IssueCalendar } from "./components/IssueCalendar";
 import { Toast } from "./components/Toast";
 import { useReadingPosition } from "./lib/useReadingPosition";
+
+function ReadingWidgets({
+	expanded,
+	collapseControl,
+	children,
+}: {
+	expanded: boolean;
+	collapseControl: ReactNode;
+	children: ReactNode;
+}): JSX.Element {
+	const reading = useIssueClock(expanded);
+	return (
+		<>
+			<div className="issue-widget-chrome">
+				<IssueClockHeader region={reading.region} offset={reading.offset} />
+				{collapseControl}
+			</div>
+			<div className="issue-widget-body">
+				<IssueClock reading={reading} />
+				<hr className="issue-widget-divider" />
+				{children}
+			</div>
+		</>
+	);
+}
 
 /** 网页外壳：文档流滚动。顶栏（详情页连同阅读工具条）sticky 吸顶，
  *  下方按路由二选一 —— 主页（筛选条 + 期号列表）或详情页正文。
@@ -55,12 +80,10 @@ export default function App(): JSX.Element {
 					<BackToTop />
 					<ZoomWidget />
 					<IssueWidget label="阅读小组件" readingGuid={article.guid}>
-						{(expanded) => (
-							<>
-								<IssueClock expanded={expanded} />
-								<hr className="issue-widget-divider" />
+						{(expanded, collapseControl) => (
+							<ReadingWidgets expanded={expanded} collapseControl={collapseControl}>
 								<IssueCalendar article={article} />
-							</>
+							</ReadingWidgets>
 						)}
 					</IssueWidget>
 					<SettingsDrawer />

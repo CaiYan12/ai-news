@@ -31,7 +31,7 @@ function localTime(now: Date) {
 	};
 }
 
-export function IssueClock({ expanded }: { expanded: boolean }): JSX.Element {
+export function useIssueClock(expanded: boolean) {
 	const [now, setNow] = useState(Date.now);
 
 	useLayoutEffect(() => {
@@ -56,19 +56,30 @@ export function IssueClock({ expanded }: { expanded: boolean }): JSX.Element {
 	}, [expanded]);
 
 	const instant = new Date(now);
-	const { hours, minutes, seconds, period, offset, region } = localTime(instant);
+	return { ...localTime(instant), dateTime: instant.toISOString() };
+}
+
+type ClockReading = ReturnType<typeof useIssueClock>;
+
+export function IssueClockHeader({ region, offset }: Pick<ClockReading, "region" | "offset">): JSX.Element {
+	return (
+		<div className="issue-clock-header" aria-hidden="true">
+			<span className="issue-clock-dot" />
+			<span className="issue-clock-region" title={region}>
+				{region}
+			</span>
+			<span className="issue-clock-offset">{offset}</span>
+		</div>
+	);
+}
+
+export function IssueClock({ reading }: { reading: ClockReading }): JSX.Element {
+	const { hours, minutes, seconds, period, offset, region, dateTime } = reading;
 	return (
 		<section className="issue-clock" aria-label="时间">
-			<time className="sr-only" dateTime={instant.toISOString()}>
+			<time className="sr-only" dateTime={dateTime}>
 				{region} {offset} {hours}:{minutes}:{seconds} {period}
 			</time>
-			<div className="issue-clock-header" aria-hidden="true">
-				<span className="issue-clock-dot" />
-				<span className="issue-clock-region" title={region}>
-					{region}
-				</span>
-				<span className="issue-clock-offset">{offset}</span>
-			</div>
 			<div className="issue-clock-face" aria-hidden="true">
 				<span className="issue-clock-main">{hours} : {minutes}</span>
 				<div className="issue-clock-right">
