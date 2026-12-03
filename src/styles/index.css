@@ -322,23 +322,14 @@ div.reader-body {
   }
 }
 
-/* ---- 返回顶部：入场淡入上浮（@starting-style），退出直接消失 ---- */
-.backtop {
-  transition:
-    opacity 180ms var(--ease-out),
-    transform 180ms var(--ease-out);
+/* ---- 返回顶部：沿用按钮过渡，低于滚动阈值时淡出并下移 ---- */
+.backtop[inert] {
+  opacity: 0;
 }
 
-@starting-style {
-  .backtop {
-    opacity: 0;
+@media (prefers-reduced-motion: no-preference) {
+  .backtop[inert] {
     transform: translateY(8px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .backtop {
-    transition: opacity 120ms ease;
   }
 }
 

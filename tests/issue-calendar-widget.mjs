@@ -1218,6 +1218,48 @@ try {
   const backToTop = landscapePage.getByRole("button", { name: "返回顶部" });
   await backToTop.waitFor();
   assert.deepEqual(await assertHoverShadow(landscapePage, backToTop, "the back-to-top button"), frameShadows, "the back-to-top button shares the frame's shadows");
+  const backToTopNode = landscapePage.locator(".backtop");
+  await backToTop.evaluate((button) => {
+    window.backToTopTransitions = {};
+    button.addEventListener("transitionend", ({ propertyName }) => {
+      // An entry transition can finish on the same frame that the button becomes inert.
+      const targetOpacity = button.inert ? "0" : "1";
+      if ((propertyName === "opacity" || propertyName === "transform") &&
+          getComputedStyle(button).opacity === targetOpacity) {
+        window.backToTopTransitions[propertyName] = button.inert;
+      }
+    });
+  });
+  const waitForBackToTopTransition = async (inert) => {
+    await landscapePage.waitForFunction((expected) => {
+      const { opacity, transform } = window.backToTopTransitions;
+      return opacity === expected && transform === expected;
+    }, inert, { timeout: 2500 });
+    await landscapePage.evaluate(() => { window.backToTopTransitions = {}; });
+  };
+  for (const returnToTop of [() => landscapePage.mouse.wheel(0, -800), () => backToTop.click()]) {
+    await returnToTop();
+    await scrollSettles(landscapePage, 0);
+    await waitForBackToTopTransition(true);
+    assert.equal(await backToTop.count(), 0, "the hidden button is absent from the accessibility tree");
+    assert.deepEqual(await backToTopNode.evaluate((button) => {
+      button.focus();
+      return { opacity: getComputedStyle(button).opacity, focused: button === document.activeElement };
+    }), { opacity: "0", focused: false }, "the hidden button is transparent and cannot receive focus");
+
+    await landscapePage.evaluate(() => window.scrollTo(0, window.innerHeight + 100));
+    await backToTop.waitFor();
+    await waitForBackToTopTransition(false);
+  }
+
+  await landscapePage.emulateMedia({ reducedMotion: "reduce" });
+  await backToTop.click();
+  await scrollSettles(landscapePage, 0);
+  await backToTop.waitFor({ state: "hidden" });
+  assert.deepEqual(await backToTopNode.evaluate((button) => {
+    const { opacity, transform, transitionProperty } = getComputedStyle(button);
+    return { opacity, transform, transitionProperty };
+  }), { opacity: "0", transform: "none", transitionProperty: "none" });
   await landscape.context.close();
 
   // 尚未提交的跨期被后退取消时，临时浮窗仍展开。
