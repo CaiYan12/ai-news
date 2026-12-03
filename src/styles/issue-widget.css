@@ -92,6 +92,20 @@
   margin-inline-end: calc((var(--issue-widget-collapse-icon-size) - var(--issue-widget-collapse-size)) / 2);
 }
 
+.issue-widget-collapse::before,
+.issue-widget-collapse svg {
+  grid-area: 1 / 1;
+}
+
+.issue-widget-collapse::before {
+  content: "";
+  inline-size: var(--issue-calendar-nav-size);
+  block-size: var(--issue-calendar-nav-size);
+  border-radius: 50%;
+  pointer-events: none;
+  transition: background-color 160ms var(--ease-out);
+}
+
 .issue-widget-collapse svg {
   inline-size: var(--issue-widget-collapse-icon-size);
   block-size: var(--issue-widget-collapse-icon-size);
@@ -103,8 +117,11 @@
 }
 
 .issue-widget-collapse:hover {
-  background: var(--t-chip);
   color: var(--t-text);
+}
+
+.issue-widget-collapse:hover::before {
+  background-color: var(--t-chip);
 }
 
 .issue-calendar-nav:hover:not(:disabled) {
@@ -244,6 +261,10 @@ button.issue-calendar-day[data-state="available"]:hover {
 /* 系统开启减少动态效果时，index.css 的全局规则会关掉所有过渡，开合瞬时完成；
    收起态的缩放也一并取消，避免瞬时切换时浮窗出现尺寸跳变 */
 @media (prefers-reduced-motion: reduce) {
+  .issue-widget-collapse::before {
+    transition: none;
+  }
+
   .issue-widget[data-expanded="false"] .issue-widget-frame {
     transform: none;
   }

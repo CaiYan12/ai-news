@@ -1227,6 +1227,22 @@ try {
     scale: "device",
   });
   await assertWidgetInkAlignment(optical.page);
+  const collapseHover = optical.page.locator("[data-widget-collapse]");
+  await collapseHover.hover({ position: { x: 3, y: 16 } });
+  const hoverPaint = await collapseHover.evaluate((button) => {
+    const target = getComputedStyle(button);
+    const highlight = getComputedStyle(button, "::before");
+    return {
+      targetFill: target.backgroundColor,
+      highlightFill: highlight.backgroundColor,
+      highlightDiameter: [highlight.width, highlight.height],
+    };
+  });
+  assert.deepEqual(hoverPaint, {
+    targetFill: "rgba(0, 0, 0, 0)",
+    highlightFill: hexToRgb((await tokensOf(optical.page)).chip),
+    highlightDiameter: ["22px", "22px"],
+  }, "hovering at the edge of the hit target only highlights the circle around the icon");
   await optical.context.close();
 
   const directHash = `#/issue/${encodeURIComponent(guidOf("2026-09-02"))}`;
