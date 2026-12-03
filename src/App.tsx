@@ -28,19 +28,23 @@ function ReadingWidgetContents({
 }): JSX.Element {
 	const mode = expanded && clock.enabled ? "expanded" : "paused";
 	const reading = useIssueClock(mode, clock.hourCycle, clock.showSeconds);
+	const clockBesideCollapse = clock.enabled && !clock.showZone;
+	const clockFace = clock.enabled && <IssueClock reading={reading} settings={clock} />;
 	return (
 		<>
 			<div className="issue-widget-chrome">
-				{clock.enabled && clock.showZone && (
+				{clockBesideCollapse ? clockFace : clock.enabled && (
 					<IssueClockHeader region={reading.region} offset={reading.offset} />
 				)}
 				{collapseControl}
 			</div>
-			<div className="issue-widget-body">
-				{clock.enabled && <IssueClock reading={reading} settings={clock} />}
-				{clock.enabled && children && <hr className="issue-widget-divider" />}
-				{children}
-			</div>
+			{(children || (clock.enabled && !clockBesideCollapse)) && (
+				<div className="issue-widget-body">
+					{!clockBesideCollapse && clockFace}
+					{clock.enabled && children && <hr className="issue-widget-divider" />}
+					{children}
+				</div>
+			)}
 		</>
 	);
 }

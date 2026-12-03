@@ -7,6 +7,8 @@
   --issue-widget-width: 224px;
   --issue-widget-inset: 12px;
   --issue-widget-content-inset: 10px;
+  --issue-widget-section-gap: 10px;
+  --issue-widget-bottom-inset: 14px;
   --issue-calendar-nav-size: 22px;
   --issue-widget-collapse-size: 32px;
   --issue-widget-collapse-icon-size: 14px;
@@ -99,10 +101,20 @@
 .issue-widget-body {
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  padding-block: 6px var(--issue-widget-bottom-inset);
+}
+
+/* 紧凑时钟已经占了顶栏，紧接其后的分隔线负责留白。 */
+.issue-widget-body:has(> .issue-widget-divider:first-child) {
+  padding-block-start: 0;
+}
+
+.issue-widget-chrome:last-child {
+  padding-block-end: var(--issue-widget-bottom-inset);
 }
 
 .issue-widget-divider {
-  margin: 4px 0;
+  margin: var(--issue-widget-section-gap) 0;
   block-size: 2px;
   border: 0;
   background: var(--t-border);
@@ -193,7 +205,7 @@
 }
 
 .issue-calendar {
-  padding: 6px var(--issue-widget-content-inset) 10px;
+  padding-inline: var(--issue-widget-content-inset);
 }
 
 .issue-calendar-head {

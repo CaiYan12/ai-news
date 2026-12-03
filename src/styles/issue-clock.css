@@ -1,6 +1,6 @@
 /* 时钟沿日历箭头的视觉边线排版，时钟其余外观可单独覆盖。 */
 .issue-clock {
-  padding: 3px var(--issue-widget-content-edge) 8px;
+  padding-inline: var(--issue-widget-content-edge);
   color: var(--t-text);
 }
 
@@ -58,9 +58,25 @@
 
 .issue-clock-face {
   display: flex;
-  justify-content: space-between;
+  align-items: baseline;
   gap: 8px;
   font-variant-numeric: lining-nums tabular-nums;
+}
+
+.issue-clock-face[data-stacked="true"] {
+  align-items: stretch;
+  justify-content: space-between;
+}
+
+/* 没有时区行时，表盘与收起按钮并排，紧凑表盘的小字仍跟随时分。 */
+.issue-widget-chrome > .issue-clock {
+  flex: 1;
+  min-inline-size: 0;
+  padding-inline: 0;
+}
+
+.issue-widget-chrome .issue-clock-face[data-stacked="true"] {
+  justify-content: flex-start;
 }
 
 .issue-clock-main {
