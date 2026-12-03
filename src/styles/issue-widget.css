@@ -7,6 +7,9 @@
   --issue-widget-width: 224px;
   --issue-widget-inset: 12px;
   --issue-widget-content-inset: 10px;
+  --issue-calendar-nav-size: 22px;
+  --issue-widget-collapse-size: 32px;
+  --issue-widget-content-edge: calc(var(--issue-widget-content-inset) + var(--issue-calendar-nav-size) / 2);
   position: fixed;
   z-index: 30;
   top: var(--issue-widget-top);
@@ -46,12 +49,12 @@
   pointer-events: none;
 }
 
-/* 浮窗自身的标题行：目前只承载收起按钮，后续小组件共用同一右上角锚点 */
+/* 收起按钮独立于滚动区，图标与日历右箭头同轴。 */
 .issue-widget-chrome {
   flex: none;
   display: flex;
   justify-content: flex-end;
-  padding: 4px 4px 0;
+  padding-inline: max(0px, calc(var(--issue-widget-content-edge) - var(--issue-widget-collapse-size) / 2));
 }
 
 .issue-widget-body {
@@ -72,12 +75,20 @@
 .issue-calendar-nav {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
   padding: 0;
   border-radius: 9999px;
   line-height: 1;
   color: var(--t-text-secondary);
+}
+
+.issue-widget-chrome button {
+  inline-size: var(--issue-widget-collapse-size);
+  block-size: var(--issue-widget-collapse-size);
+}
+
+.issue-calendar-nav {
+  inline-size: var(--issue-calendar-nav-size);
+  block-size: var(--issue-calendar-nav-size);
 }
 
 .issue-widget-chrome button:hover {
@@ -119,7 +130,7 @@
 
 .issue-calendar-head {
   display: grid;
-  grid-template-columns: 22px 1fr 22px;
+  grid-template-columns: var(--issue-calendar-nav-size) 1fr var(--issue-calendar-nav-size);
   align-items: center;
   gap: 4px;
 }

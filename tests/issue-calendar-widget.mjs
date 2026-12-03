@@ -299,7 +299,7 @@ try {
   const clock = card.getByRole("region", { name: "时间" });
   assert.equal(await clock.count(), 1, "the reading widget has one clock");
   assert.equal(await clock.getByText("SHANGHAI", { exact: true }).count(), 1);
-  assert.equal(await clock.getByText("U+8", { exact: true }).count(), 1);
+  assert.equal(await clock.getByText("UTC+8", { exact: true }).count(), 1);
   assert.match(await clock.getByRole("time").textContent(), /12:00:00 PM/);
 
   await card.evaluate(async (frame) => {
@@ -317,12 +317,14 @@ try {
       header: box(".issue-clock-header").toJSON(),
       face: box(".issue-clock-face").toJSON(),
       right: box(".issue-clock-right").toJSON(),
-      hairline: box(".issue-clock-hairline").toJSON(),
       divider: box(".issue-widget-divider").toJSON(),
       clock: box(".issue-clock").toJSON(),
       calendar: box(".issue-calendar-head").toJSON(),
       calendarSection: box(".issue-calendar").toJSON(),
       body: box(".issue-widget-body").toJSON(),
+      previous: box("[data-calendar-prev]").toJSON(),
+      next: box("[data-calendar-next]").toJSON(),
+      collapse: box("[data-widget-collapse]").toJSON(),
       periodColumns: columns(".issue-clock-period > span"),
       secondColumns: columns(".issue-clock-seconds > span"),
       periodBorder: style(".issue-clock-period").borderTopWidth,
@@ -338,12 +340,14 @@ try {
   near(clockLayout.calendarSection.top - clockLayout.divider.bottom, 4, "the divider leaves space below");
   assert.ok(clockLayout.header.bottom < clockLayout.main.top && clockLayout.main.bottom < clockLayout.divider.top);
   assert.ok(clockLayout.calendar.top > clockLayout.divider.bottom, "the calendar follows the clock");
-  near(clockLayout.hairline.height, 1, "the clock uses a 1px hairline");
-  near(clockLayout.hairline.width, clockLayout.calendar.width * 0.8, "the hairline uses 80% of the inner width");
+  const centreX = ({ left, width }) => left + width / 2;
   for (const row of [clockLayout.header, clockLayout.face]) {
-    assert.equal(row.left, clockLayout.hairline.left, "both clock rows start at the hairline");
-    assert.equal(row.right, clockLayout.hairline.right, "both clock rows end at the hairline");
+    near(row.left, centreX(clockLayout.previous), "both clock rows follow the left calendar edge");
+    near(row.right, centreX(clockLayout.next), "both clock rows follow the right calendar edge");
   }
+  near(centreX(clockLayout.collapse), centreX(clockLayout.next), "the collapse control shares the calendar's right edge");
+  assert.ok(clockLayout.collapse.width >= 32 && clockLayout.collapse.height >= 32);
+  near(clockLayout.face.top - clockLayout.header.bottom, 7, "spacing separates the clock rows");
   assert.equal(clockLayout.right.top, clockLayout.main.top);
   assert.equal(clockLayout.right.bottom, clockLayout.main.bottom);
   assert.deepEqual(clockLayout.periodColumns, clockLayout.secondColumns, "AM/PM and seconds share character centres");
@@ -1204,13 +1208,13 @@ try {
 
   const directHash = `#/issue/${encodeURIComponent(guidOf("2026-09-02"))}`;
   for (const [timezoneId, now, expected] of [
-    ["UTC", "2026-09-02T00:07:09Z", /UTC U\+0 12:07:09 AM/],
-    ["GMT", "2026-09-02T00:07:09Z", /UTC U\+0 12:07:09 AM/],
-    ["Etc/GMT+5", "2026-09-02T06:07:09Z", /LOCAL U-5 01:07:09 AM/],
-    ["Europe/London", "2026-01-14T08:07:09Z", /LONDON U\+0 08:07:09 AM/],
-    ["Asia/Kolkata", "2026-09-02T06:27:08Z", /U\+5:30 11:57:08 AM/],
-    ["Asia/Kathmandu", "2026-09-02T06:27:08Z", /U\+5:45 12:12:08 PM/],
-    ["America/St_Johns", "2026-01-14T08:07:09Z", /U-3:30 04:37:09 AM/],
+    ["UTC", "2026-09-02T00:07:09Z", /UTC UTC\+0 12:07:09 AM/],
+    ["GMT", "2026-09-02T00:07:09Z", /UTC UTC\+0 12:07:09 AM/],
+    ["Etc/GMT+5", "2026-09-02T06:07:09Z", /LOCAL UTC-5 01:07:09 AM/],
+    ["Europe/London", "2026-01-14T08:07:09Z", /LONDON UTC\+0 08:07:09 AM/],
+    ["Asia/Kolkata", "2026-09-02T06:27:08Z", /UTC\+5:30 11:57:08 AM/],
+    ["Asia/Kathmandu", "2026-09-02T06:27:08Z", /UTC\+5:45 12:12:08 PM/],
+    ["America/St_Johns", "2026-01-14T08:07:09Z", /UTC-3:30 04:37:09 AM/],
   ]) {
     const zone = await controlledPage(browser, { now, timezoneId, hash: directHash });
     const time = zone.page.getByRole("region", { name: "时间" }).getByRole("time");
@@ -1230,9 +1234,9 @@ try {
   const daylightTime = daylightPage.locator(".issue-clock time");
   await daylightTime.waitFor();
   await daylightPage.clock.pauseAt("2026-03-08T06:59:58Z");
-  assert.match(await daylightTime.textContent(), /NEW YORK U-5 01:59:58 AM/);
+  assert.match(await daylightTime.textContent(), /NEW YORK UTC-5 01:59:58 AM/);
   await daylightPage.clock.runFor(2000);
-  assert.match(await daylightTime.textContent(), /NEW YORK U-4 03:00:00 AM/, "the local clock follows the daylight-saving boundary");
+  assert.match(await daylightTime.textContent(), /NEW YORK UTC-4 03:00:00 AM/, "the local clock follows the daylight-saving boundary");
 
   await daylightPage.getByRole("button", { name: "收起阅读小组件" }).press("Enter");
   await daylightPage.clock.runFor(3000);

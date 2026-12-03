@@ -26,7 +26,7 @@ function localTime(now: Date) {
 		minutes: twoDigits(now.getMinutes()),
 		seconds: twoDigits(now.getSeconds()),
 		period: hour < 12 ? "AM" : "PM",
-		offset: `U${offset < 0 ? "-" : "+"}${offsetHours}${offsetMinutes ? `:${twoDigits(offsetMinutes)}` : ""}`,
+		offset: `UTC${offset < 0 ? "-" : "+"}${offsetHours}${offsetMinutes ? `:${twoDigits(offsetMinutes)}` : ""}`,
 		region: deviceRegion(),
 	};
 }
@@ -69,7 +69,6 @@ export function IssueClock({ expanded }: { expanded: boolean }): JSX.Element {
 				</span>
 				<span className="issue-clock-offset">{offset}</span>
 			</div>
-			<div className="issue-clock-hairline" />
 			<div className="issue-clock-face" aria-hidden="true">
 				<span className="issue-clock-main">{hours} : {minutes}</span>
 				<div className="issue-clock-right">

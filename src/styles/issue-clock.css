@@ -1,14 +1,7 @@
-/* 时钟与日历共用浮窗的内容边距，时钟其余外观可单独覆盖。 */
+/* 时钟沿日历箭头的视觉边线排版，时钟其余外观可单独覆盖。 */
 .issue-clock {
-  padding: 4px var(--issue-widget-content-inset) 12px;
+  padding: 1px var(--issue-widget-content-edge) 8px;
   color: var(--t-text);
-}
-
-.issue-clock-header,
-.issue-clock-hairline,
-.issue-clock-face {
-  inline-size: var(--issue-clock-content-width, 80%);
-  margin-inline: auto;
 }
 
 .issue-clock-header {
@@ -25,8 +18,7 @@
   inline-size: 6px;
   block-size: 6px;
   border-radius: 50%;
-  background: var(--t-accent);
-  box-shadow: 0 0 5px var(--t-accent);
+  background: currentColor;
   animation: issue-clock-breathe 2.4s ease-in-out infinite;
 }
 
@@ -50,22 +42,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-.issue-clock-hairline {
-  block-size: 1px;
-  margin-block: 6px 8px;
-  background: var(--t-border);
-}
-
 .issue-clock-face {
   display: flex;
   justify-content: space-between;
   gap: 8px;
+  margin-block-start: 7px;
   font-variant-numeric: lining-nums tabular-nums;
 }
 
 .issue-clock-main {
   font-size: var(--issue-clock-main-size, 30px);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 0.92;
   white-space: nowrap;
 }
@@ -81,7 +68,8 @@
 
 .issue-clock-pair {
   display: grid;
-  grid-template-columns: repeat(2, 0.9em);
+  grid-template-columns: repeat(2, 0.74em);
+  padding-inline: 0.08em;
   text-align: center;
 }
 
@@ -104,12 +92,12 @@
   0%, 100% {
     opacity: 0.65;
     transform: scale(0.85);
-    box-shadow: 0 0 2px var(--t-accent);
+    box-shadow: 0 0 2px currentColor;
   }
   50% {
     opacity: 1;
     transform: scale(1.15);
-    box-shadow: 0 0 7px var(--t-accent);
+    box-shadow: 0 0 7px currentColor;
   }
 }
 
