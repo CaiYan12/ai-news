@@ -98,6 +98,7 @@
 }
 
 .issue-clock-seconds {
+  margin-block-start: auto;
   color: var(--t-text-secondary);
 }
 

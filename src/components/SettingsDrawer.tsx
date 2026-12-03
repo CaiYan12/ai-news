@@ -6,6 +6,7 @@ import { resolveThemeScheme } from "../shared/theme";
 import { JUYA_SOURCE_ID } from "../config/sources";
 import { juyaStylesForScheme } from "../juya/juyaStyles";
 import { Select } from "./Select";
+import { ReadingWidgetControls } from "./ReadingWidgetControls";
 
 /** 设置抽屉：右侧滑出，Esc / 点遮罩关闭。
  *  承载原桌面端「设置标签页」的全部内容（主题 / 布局 / 橘鸦风格 / 数据），
@@ -315,6 +316,11 @@ export function SettingsDrawer(): JSX.Element | null {
 								))}
 							</div>
 						</div>
+					</section>
+
+					<section className="mb-6 border-t border-border pt-4" aria-label="小组件">
+						<SectionTitle>小组件</SectionTitle>
+						<ReadingWidgetControls />
 					</section>
 
 					{/* ---- 数据 ---- */}

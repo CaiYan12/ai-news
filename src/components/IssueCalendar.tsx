@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { Article } from "../shared/types";
+import type { Article, ReadingWidgetSettings } from "../shared/types";
 import { useAppStore } from "../stores/useAppStore";
 import {
-	WEEKDAY_LABELS,
 	buildCalendarMonth,
 	issueDateKey,
 	issueDates,
+	monthOfKey,
 	shiftMonth,
 	todayKey,
 	type CalendarCell,
@@ -17,6 +17,7 @@ import {
 interface Props {
 	/** 正在阅读的这一期 */
 	article: Article;
+	settings: ReadingWidgetSettings["calendar"];
 }
 
 function useDeviceToday(): DateKey {
@@ -45,20 +46,23 @@ function useDeviceToday(): DateKey {
 
 /** 期号日历：首版浮窗里的小组件。月份、日期状态与换期入口都在这里，
  *  浮窗只负责位置和开合，两层可分别被后续风格定制。 */
-export function IssueCalendar({ article }: Props): JSX.Element {
+export function IssueCalendar({ article, settings }: Props): JSX.Element {
 	const articles = useAppStore((s) => s.articles);
 	const openArticle = useAppStore((s) => s.openArticle);
-	/** 最近浏览的月份；null 表示跟随设备当月。收起再展开与站内换期都保留它；
-	 *  从订阅页开始新的阅读或刷新阅读页时组件重新挂载，回到设备当月。 */
+	const currentDate = issueDateKey(article);
+	// 站内换期后仍以进入本次日历时的期号作为初始月份。
+	const [entryMonth] = useState(() => currentDate ? monthOfKey(currentDate) : null);
+	// 手动浏览过的月份优先，收起浮窗和换期时都保留。
 	const [browsed, setBrowsed] = useState<MonthRef | null>(null);
 
 	const today = useDeviceToday();
-	const currentDate = issueDateKey(article);
 	const issues = useMemo(() => issueDates(articles), [articles]);
-	const month = buildCalendarMonth(browsed, {
+	const initialMonth = settings.initialMonth === "issue" ? entryMonth : null;
+	const month = buildCalendarMonth(browsed ?? initialMonth, {
 		today,
 		issues,
 		current: currentDate,
+		weekStartsOn: settings.weekStartsOn,
 	});
 
 	const renderCell = (cell: CalendarCell, index: number): JSX.Element => {
@@ -128,7 +132,7 @@ export function IssueCalendar({ article }: Props): JSX.Element {
 				</button>
 			</div>
 			<div className="issue-calendar-weekdays" aria-hidden="true">
-				{WEEKDAY_LABELS.map((label) => (
+				{month.weekdays.map((label) => (
 					<span key={label}>{label}</span>
 				))}
 			</div>

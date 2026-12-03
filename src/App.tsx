@@ -13,29 +13,54 @@ import { IssueClock, IssueClockHeader, IssueClockMini, useIssueClock } from "./c
 import { IssueCalendar } from "./components/IssueCalendar";
 import { Toast } from "./components/Toast";
 import { useReadingPosition } from "./lib/useReadingPosition";
+import type { Article, ReadingWidgetSettings } from "./shared/types";
 
-function ReadingWidgets({
+function ReadingWidgetContents({
 	expanded,
 	collapseControl,
+	clock,
 	children,
 }: {
 	expanded: boolean;
 	collapseControl: ReactNode;
+	clock: ReadingWidgetSettings["clock"];
 	children: ReactNode;
 }): JSX.Element {
-	const reading = useIssueClock(expanded ? "expanded" : "paused");
+	const mode = expanded && clock.enabled ? "expanded" : "paused";
+	const reading = useIssueClock(mode, clock.hourCycle, clock.showSeconds);
 	return (
 		<>
 			<div className="issue-widget-chrome">
-				<IssueClockHeader region={reading.region} offset={reading.offset} />
+				{clock.enabled && clock.showZone && (
+					<IssueClockHeader region={reading.region} offset={reading.offset} />
+				)}
 				{collapseControl}
 			</div>
 			<div className="issue-widget-body">
-				<IssueClock reading={reading} />
-				<hr className="issue-widget-divider" />
+				{clock.enabled && <IssueClock reading={reading} settings={clock} />}
+				{clock.enabled && children && <hr className="issue-widget-divider" />}
 				{children}
 			</div>
 		</>
+	);
+}
+
+function ReadingWidgets({ article }: { article: Article }): JSX.Element | null {
+	const { enabled, clock, calendar } = useAppStore((state) => state.settings.readingWidgets);
+	if (!enabled || (!clock.enabled && !calendar.enabled)) return null;
+
+	return (
+		<IssueWidget
+			label="阅读小组件"
+			readingGuid={article.guid}
+			capsuleContent={clock.enabled ? <IssueClockMini hourCycle={clock.hourCycle} /> : undefined}
+		>
+			{(expanded, collapseControl) => (
+				<ReadingWidgetContents expanded={expanded} collapseControl={collapseControl} clock={clock}>
+					{calendar.enabled && <IssueCalendar article={article} settings={calendar} />}
+				</ReadingWidgetContents>
+			)}
+		</IssueWidget>
 	);
 }
 
@@ -79,13 +104,7 @@ export default function App(): JSX.Element {
 					<Footer />
 					<BackToTop />
 					<ZoomWidget />
-					<IssueWidget label="阅读小组件" readingGuid={article.guid} capsuleContent={<IssueClockMini />}>
-						{(expanded, collapseControl) => (
-							<ReadingWidgets expanded={expanded} collapseControl={collapseControl}>
-								<IssueCalendar article={article} />
-							</ReadingWidgets>
-						)}
-					</IssueWidget>
+					<ReadingWidgets article={article} />
 					<SettingsDrawer />
 					<Toast />
 				</div>

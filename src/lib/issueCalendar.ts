@@ -1,4 +1,4 @@
-import type { Article } from "../shared/types";
+import type { Article, ReadingWidgetSettings } from "../shared/types";
 
 /** 期号日历的日期运算。全部基于「不带时区的日历日」：
  *  - 今天取设备本地日期（读者所在时区）；
@@ -46,7 +46,8 @@ export interface CalendarMonth {
 	ref: MonthRef;
 	/** 年月标题，如「2026年9月」 */
 	label: string;
-	/** 周一至周日的完整周行 */
+	weekdays: readonly string[];
+	/** 按所选起始日排列的完整周行 */
 	weeks: CalendarCell[][];
 	canPrev: boolean;
 	canNext: boolean;
@@ -59,9 +60,11 @@ export interface MonthOptions {
 	issues: Map<DateKey, Article>;
 	/** 正在阅读的期号日期键；当前期号没有标注日期时为 null */
 	current: DateKey | null;
+	weekStartsOn?: ReadingWidgetSettings["calendar"]["weekStartsOn"];
 }
 
 export const WEEKDAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"] as const;
+const SUNDAY_FIRST_WEEKDAY_LABELS = [WEEKDAY_LABELS[6], ...WEEKDAY_LABELS.slice(0, 6)];
 
 const DATE_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** 从任意文本里取第一个「年-月-日」；后面不能再接数字，避免命中 2026-09-011 之类 */
@@ -167,21 +170,21 @@ export function monthRange(
 	);
 }
 
-/** 排出一个月：周一开头，首尾补空白格凑满整周。
+/** 排出一个月：首尾补空白格凑满整周。
  *  ref 为 null 时排设备当月；越出可浏览范围时夹回首尾月份。 */
 export function buildCalendarMonth(
 	ref: MonthRef | null,
 	options: MonthOptions,
 ): CalendarMonth {
-	const { today, issues, current } = options;
+	const { today, issues, current, weekStartsOn } = options;
 	const range = monthRange(today, issues);
 	let month = ref ?? monthOfKey(today) ?? range.first;
 	if (compareMonth(month, range.first) < 0) month = range.first;
 	if (compareMonth(month, range.last) > 0) month = range.last;
 
 	const first = new Date(Date.UTC(month.year, month.month, 1));
-	// getUTCDay 周日为 0；周一起排后周一为 0
-	const offset = (first.getUTCDay() + 6) % 7;
+	const sundayFirst = weekStartsOn === "sunday";
+	const offset = sundayFirst ? first.getUTCDay() : (first.getUTCDay() + 6) % 7;
 	const total = new Date(Date.UTC(month.year, month.month + 1, 0)).getUTCDate();
 
 	const cells: CalendarCell[] = Array.from({ length: offset }, () => null);
@@ -198,6 +201,7 @@ export function buildCalendarMonth(
 	return {
 		ref: month,
 		label: monthLabel(month),
+		weekdays: sundayFirst ? SUNDAY_FIRST_WEEKDAY_LABELS : WEEKDAY_LABELS,
 		weeks,
 		canPrev: compareMonth(month, range.first) > 0,
 		canNext: compareMonth(month, range.last) < 0,

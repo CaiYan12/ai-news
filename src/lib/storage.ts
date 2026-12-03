@@ -2,6 +2,7 @@ import {
 	DEFAULT_SETTINGS,
 	type Article,
 	type HistoryEntry,
+	type ReadingWidgetSettings,
 	type Settings,
 } from "../shared/types";
 
@@ -33,6 +34,7 @@ export function loadPersisted(): PersistedState | null {
 		const storedSettings = {
 			...DEFAULT_SETTINGS,
 			...(parsed.settings ?? {}),
+			readingWidgets: loadReadingWidgets(parsed.settings?.readingWidgets),
 		};
 		const legacyStyleSettings = parsed.settings as
 			| Partial<Record<"juyaLightStyleId" | "juyaDarkStyleId", string>>
@@ -63,6 +65,28 @@ export function loadPersisted(): PersistedState | null {
 	} catch {
 		return null;
 	}
+}
+
+function loadReadingWidgets(saved: ReadingWidgetSettings | undefined): ReadingWidgetSettings {
+	const defaults = DEFAULT_SETTINGS.readingWidgets;
+	const clock = saved?.clock;
+	const calendar = saved?.calendar;
+	const booleanOr = (value: unknown, fallback: boolean): boolean =>
+		typeof value === "boolean" ? value : fallback;
+	return {
+		enabled: booleanOr(saved?.enabled, defaults.enabled),
+		clock: {
+			enabled: booleanOr(clock?.enabled, defaults.clock.enabled),
+			hourCycle: clock?.hourCycle === "24h" ? "24h" : defaults.clock.hourCycle,
+			showSeconds: booleanOr(clock?.showSeconds, defaults.clock.showSeconds),
+			showZone: booleanOr(clock?.showZone, defaults.clock.showZone),
+		},
+		calendar: {
+			enabled: booleanOr(calendar?.enabled, defaults.calendar.enabled),
+			weekStartsOn: calendar?.weekStartsOn === "sunday" ? "sunday" : defaults.calendar.weekStartsOn,
+			initialMonth: calendar?.initialMonth === "issue" ? "issue" : defaults.calendar.initialMonth,
+		},
+	};
 }
 
 export function savePersisted(state: Omit<PersistedState, "version">): void {

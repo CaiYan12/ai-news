@@ -1372,8 +1372,137 @@ try {
   assert.equal((await mini.boundingBox()).width, miniWidth, "the mini clock width stays stable as digits change");
   await daylight.context.close();
 
+  const preferences = await controlledPage(browser, {
+    now: "2026-09-02T07:08:49Z",
+    hash: `#/issue/${encodeURIComponent(guidOf("2026-08-24"))}`,
+  });
+  const settingsPage = preferences.page;
+  const settingsButton = settingsPage.getByRole("button", { name: "设置" });
+  const drawer = settingsPage.getByRole("dialog", { name: "设置" });
+  const widgetSettings = drawer.getByRole("region", { name: "小组件" });
+  const master = widgetSettings.getByRole("switch", { name: "启用小组件浮窗" });
+  const clockToggle = widgetSettings.getByRole("switch", { name: "本地时钟" });
+  const calendarToggle = widgetSettings.getByRole("switch", { name: "期号日历" });
+  const secondsToggle = widgetSettings.getByRole("switch", { name: "显示秒数" });
+  const zoneToggle = widgetSettings.getByRole("switch", { name: "显示地区与 UTC 偏移" });
+  const hour12 = widgetSettings.getByRole("radio", { name: "12 小时制" });
+  const hour24 = widgetSettings.getByRole("radio", { name: "24 小时制" });
+  const sunday = widgetSettings.getByRole("radio", { name: "周日" });
+  const issueMonth = widgetSettings.getByRole("radio", { name: "当前期号所在月" });
+  const configuredWidget = settingsPage.locator("[data-issue-widget]");
+  const calendar = configuredWidget.locator("[data-issue-calendar]");
+  const calendarTitle = calendar.locator("[data-calendar-title]");
+  const fullTime = configuredWidget.locator(".issue-clock time");
+  const miniTime = configuredWidget.locator(".issue-clock-mini");
+  const openWidget = settingsPage.getByRole("button", { name: "展开阅读小组件" });
+  const closeWidget = settingsPage.getByRole("button", { name: "收起阅读小组件" });
+  const closeDrawer = async () => {
+    await settingsPage.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+  };
+
+  await calendarTitle.waitFor();
+  assert.equal(await calendarTitle.textContent(), "2026年9月", "existing settings use the device month by default");
+  await settingsButton.click();
+  const sections = await drawer.getByRole("heading", { level: 3 }).allTextContents();
+  assert.deepEqual(sections.slice(sections.indexOf("布局"), sections.indexOf("布局") + 3), ["布局", "小组件", "数据"]);
+  for (const control of [master, clockToggle, calendarToggle, secondsToggle, zoneToggle, hour12]) {
+    assert.equal(await control.isChecked(), true, "existing users inherit the current widget defaults");
+  }
+  await hour12.press("ArrowRight");
+  assert.equal(await hour24.isChecked(), true, "the clock format can be changed with the keyboard");
+  await secondsToggle.press("Space");
+  await zoneToggle.press("Space");
+  await sunday.press("Space");
+  await issueMonth.press("Space");
+  assert.equal((await fullTime.textContent()).trim(), "15:08", "expanded clock applies all three options immediately");
+  assert.equal(await configuredWidget.locator(".issue-clock-period, .issue-clock-seconds, .issue-clock-header").count(), 0);
+  assert.equal(await calendarTitle.textContent(), "2026年8月", "the first read can start on the issue month");
+  assert.deepEqual(await calendar.locator(".issue-calendar-weekdays span").allTextContents(), ["日", "一", "二", "三", "四", "五", "六"]);
+  assert.equal(await calendar.locator('.issue-calendar-grid > :nth-child(7)').getAttribute("data-date"), "2026-08-01", "Saturday lines up with the last column in Sunday-first mode");
+  const switchAlignment = await widgetSettings.getByRole("switch").evaluateAll((inputs) => inputs.map((input) => {
+    const track = input.nextElementSibling.getBoundingClientRect();
+    const thumb = input.nextElementSibling.firstElementChild.getBoundingClientRect();
+    return {
+      right: track.right,
+      top: thumb.top - track.top,
+      bottom: track.bottom - thumb.bottom,
+      end: input.checked ? track.right - thumb.right : thumb.left - track.left,
+    };
+  }));
+  for (const { right, top, bottom, end } of switchAlignment) {
+    assert.equal(right, switchAlignment[0].right, "the master and group switches share a right edge");
+    assert.equal(top, bottom, "the thumbs are vertically centered");
+    assert.equal(top, end, "both positions use the same inset as the vertical edges");
+  }
+  await widgetSettings.screenshot({ path: resolve(output, "1280-widget-settings.png"), animations: "disabled" });
+  await closeDrawer();
+
+  await calendar.locator("[data-calendar-next]").click();
+  await selectDate(settingsPage, "2026-09-01", guidOf("2026-09-01"));
+  await settingsPage.goBack();
+  await hashOpened(settingsPage, guidOf("2026-08-24"));
+  assert.equal(await calendarTitle.textContent(), "2026年9月", "manual browsing survives changing issues and browser Back");
+  await closeWidget.click();
+  assert.equal(await miniTime.textContent(), "15:08", "the mini clock follows the chosen hour cycle");
+
+  await settingsButton.click();
+  await master.press("Space");
+  assert.equal(await configuredWidget.count(), 0, "the master switch hides the entire widget and its entry");
+  await zoneToggle.press("Space");
+  await clockToggle.press("Space");
+  await master.press("Space");
+  await closeDrawer();
+  await openWidget.waitFor();
+  assert.equal(await miniTime.count(), 0, "with the clock disabled, only the expand button remains in the collapsed state");
+  assert.equal(await fullTime.count(), 0);
+  await settingsPage.reload();
+  await openWidget.waitFor();
+  assert.equal(await miniTime.count(), 0, "reload preserves the per-widget switch and the wide collapse preference");
+  await openWidget.click();
+  await closeWidget.waitFor();
+  assert.equal(await calendarTitle.textContent(), "2026年8月", "reload starts again from the issue month");
+  assert.equal(await configuredWidget.locator(".issue-widget-divider").count(), 0, "a single widget has no separator");
+
+  await settingsButton.click();
+  assert.equal(await hour24.isChecked(), true);
+  assert.equal(await secondsToggle.isChecked(), false);
+  assert.equal(await sunday.isChecked(), true);
+  assert.equal(await issueMonth.isChecked(), true);
+  await calendarToggle.press("Space");
+  assert.equal(await configuredWidget.count(), 0, "turning off both components leaves no empty widget");
+  await clockToggle.press("Space");
+  await closeWidget.waitFor();
+  assert.equal(await calendar.count(), 0);
+  assert.match((await fullTime.textContent()).trim(), /^SHANGHAI UTC\+8 15:08$/, "clock-only mode uses the options edited while the master switch was off");
+  assert.equal(await configuredWidget.locator(".issue-widget-divider").count(), 0);
+  await master.press("Space");
+  await settingsPage.reload();
+  await settingsButton.click();
+  assert.equal(await configuredWidget.count(), 0, "the master switch also survives reload");
+  assert.equal(await clockToggle.isChecked(), true);
+  assert.equal(await calendarToggle.isChecked(), false);
+  await preferences.context.close();
+
+  const narrowSettings = await controlledPage(browser, {
+    now: "2026-09-02T07:08:49Z",
+    hash: `#/issue/${encodeURIComponent(guidOf("undated"))}`,
+    items: [...issues, issue("undated", "Wed, 02 Sep 2026 01:36:00 GMT")],
+    settings: { ...LIGHT_SETTINGS, readingWidgets: { clock: { showSeconds: false }, calendar: { initialMonth: "issue", weekStartsOn: "invalid" } } },
+    viewport: { width: 390, height: 844 },
+  });
+  await narrowSettings.page.getByRole("button", { name: "展开阅读小组件" }).click();
+  assert.equal(await narrowSettings.page.locator("[data-calendar-title]").textContent(), "2026年9月", "an undated issue falls back to the device month");
+  await narrowSettings.page.getByRole("button", { name: "设置" }).click();
+  const narrowWidgetSettings = narrowSettings.page.getByRole("region", { name: "小组件" });
+  assert.equal(await narrowWidgetSettings.getByRole("radio", { name: "周一" }).isChecked(), true, "invalid settings fall back to their defaults");
+  assert.equal(await narrowWidgetSettings.getByRole("switch", { name: "显示秒数" }).isChecked(), false, "a stored false is preserved when other fields are absent");
+  await narrowWidgetSettings.screenshot({ path: resolve(output, "390-widget-settings.png"), animations: "disabled" });
+  assert.equal(await narrowSettings.page.evaluate(() => document.documentElement.scrollWidth), 390, "settings fit a narrow viewport");
+  await narrowSettings.context.close();
+
   assert.deepEqual(pageErrors, [], "the reading pages report no errors");
-  console.log(`PASS local clock, calendar and device-month rollover, responsive layout and keyboard focus, issue navigation and per-entry scroll restoration; evidence: ${output}`);
+  console.log(`PASS local clock, calendar, widget settings and persistence, responsive layout and keyboard focus, issue navigation and per-entry scroll restoration; evidence: ${output}`);
 } finally {
   await browser?.close();
   await new Promise((next) => server.close(next));
