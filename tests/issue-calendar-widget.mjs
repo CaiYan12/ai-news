@@ -1382,8 +1382,11 @@ try {
   const drawer = settingsPage.getByRole("dialog", { name: "设置" });
   const widgetSettings = drawer.getByRole("region", { name: "小组件" });
   const master = widgetSettings.getByRole("switch", { name: "启用小组件浮窗" });
+  const widgetGroups = widgetSettings.locator(".widget-settings-collapse").first();
   const clockToggle = widgetSettings.getByRole("switch", { name: "本地时钟" });
   const calendarToggle = widgetSettings.getByRole("switch", { name: "期号日历" });
+  const clockDetails = widgetSettings.getByRole("group", { name: "本地时钟设置" }).locator(".widget-settings-collapse");
+  const calendarDetails = widgetSettings.getByRole("group", { name: "期号日历设置" }).locator(".widget-settings-collapse");
   const secondsToggle = widgetSettings.getByRole("switch", { name: "显示秒数" });
   const zoneToggle = widgetSettings.getByRole("switch", { name: "显示地区与 UTC 偏移" });
   const hour12 = widgetSettings.getByRole("radio", { name: "12 小时制" });
@@ -1403,13 +1406,16 @@ try {
     await drawer.waitFor({ state: "detached" });
   };
   const trackTransition = (target, property) => target.evaluate((node, property) => {
-    node.addEventListener("transitionend", (event) => {
+    delete node.dataset.testTransitionDuration;
+    const onEnd = (event) => {
       if (event.target === node && event.propertyName === property) {
         node.dataset.testTransitionDuration = String(event.elapsedTime);
+        node.removeEventListener("transitionend", onEnd);
       }
-    });
+    };
+    node.addEventListener("transitionend", onEnd);
   }, property);
-  const transitionFinished = (target) => target.and(settingsPage.locator('[data-test-transition-duration="0.16"]')).waitFor();
+  const transitionFinished = (target, duration = 0.16) => target.and(settingsPage.locator(`[data-test-transition-duration="${duration}"]`)).waitFor({ state: "attached" });
   const bottomSpace = (selector) => configuredFrame.evaluate(async (node, selector) => {
     await Promise.all(node.getAnimations().map((animation) => animation.finished.catch(() => {})));
     const border = parseFloat(getComputedStyle(node).borderBottomWidth);
@@ -1506,11 +1512,30 @@ try {
   assert.equal(await miniTime.textContent(), "15:08", "the mini clock follows the chosen hour cycle");
 
   await settingsButton.click();
+  await zoneToggle.press("Space");
+  assert.equal(await master.getAttribute("aria-controls"), await widgetGroups.getAttribute("id"));
+  await trackTransition(widgetGroups, "grid-template-rows");
   await master.press("Space");
   assert.equal(await configuredWidget.count(), 0, "the master switch hides the entire widget and its entry");
-  await zoneToggle.press("Space");
-  await clockToggle.press("Space");
+  assert.equal(await widgetSettings.getByRole("switch").count(), 1, "the master is the only switch exposed when disabled");
+  await settingsPage.keyboard.press("Tab");
+  assert.ok(await drawer.getByRole("heading", { name: "数据" }).locator("..").evaluate((section) => section.contains(document.activeElement)), "Tab moves straight to the data settings");
+  await transitionFinished(widgetGroups, 0.2);
+  assert.equal((await widgetGroups.boundingBox()).height, 0, "the entire group takes up no space when disabled");
+  await widgetSettings.screenshot({ path: resolve(output, "1280-widget-settings-master-off.png"), animations: "disabled" });
+  await trackTransition(widgetGroups, "grid-template-rows");
   await master.press("Space");
+  await transitionFinished(widgetGroups, 0.2);
+  assert.equal(await hour24.isChecked(), true, "the saved clock options return when enabling the group");
+  assert.equal(await sunday.isChecked(), true, "the saved calendar options return when enabling the group");
+  assert.equal(await clockToggle.getAttribute("aria-controls"), await clockDetails.getAttribute("id"));
+  await trackTransition(clockDetails, "grid-template-rows");
+  await clockToggle.press("Space");
+  assert.equal(await hour24.count(), 0, "disabled clock settings are removed from the accessibility tree");
+  await settingsPage.keyboard.press("Tab");
+  assert.equal(await calendarToggle.evaluate((control) => control === document.activeElement), true, "Tab skips the collapsed clock details");
+  await transitionFinished(clockDetails, 0.2);
+  assert.equal((await clockDetails.boundingBox()).height, 0, "collapsed clock details take up no space");
   await closeDrawer();
   await openWidget.waitFor();
   assert.equal(await miniTime.count(), 0, "with the clock disabled, only the expand button remains in the collapsed state");
@@ -1525,16 +1550,27 @@ try {
   near(await bottomSpace(".issue-calendar-grid"), 14, "the calendar on its own keeps the card bottom inset");
 
   await settingsButton.click();
-  assert.equal(await hour24.isChecked(), true);
-  assert.equal(await secondsToggle.isChecked(), false);
+  assert.equal(await hour24.count(), 0, "the clock details stay collapsed after reload");
+  assert.equal((await clockDetails.boundingBox()).height, 0);
   assert.equal(await sunday.isChecked(), true);
   assert.equal(await issueMonth.isChecked(), true);
+  await trackTransition(calendarDetails, "grid-template-rows");
   await calendarToggle.press("Space");
   assert.equal(await configuredWidget.count(), 0, "turning off both components leaves no empty widget");
+  assert.equal(await sunday.count(), 0, "the calendar options collapse with its own switch");
+  await transitionFinished(calendarDetails, 0.2);
+  assert.equal((await calendarDetails.boundingBox()).height, 0, "collapsed calendar details take up no space");
+  await widgetSettings.screenshot({ path: resolve(output, "1280-widget-settings-collapsed.png"), animations: "disabled" });
+  await trackTransition(clockDetails, "grid-template-rows");
   await clockToggle.press("Space");
+  await transitionFinished(clockDetails, 0.2);
+  assert.ok((await clockDetails.boundingBox()).height > 0, "turning the clock back on restores its details");
+  assert.equal(await hour24.isChecked(), true, "reopening restores the saved hour cycle");
+  assert.equal(await secondsToggle.isChecked(), false, "reopening retains the saved seconds setting");
+  assert.equal(await sunday.count(), 0, "reopening the clock leaves the calendar details collapsed");
   await closeWidget.waitFor();
   assert.equal(await calendar.count(), 0);
-  assert.match((await fullTime.textContent()).trim(), /^SHANGHAI UTC\+8 15:08$/, "clock-only mode uses the options edited while the master switch was off");
+  assert.match((await fullTime.textContent()).trim(), /^SHANGHAI UTC\+8 15:08$/, "clock-only mode keeps its saved options across the master switch and reload");
   assert.equal(await configuredWidget.locator(".issue-widget-divider").count(), 0);
   near(await bottomSpace(".issue-clock-face"), 14, "the clock on its own keeps the card bottom inset");
   await zoneToggle.press("Space");
@@ -1544,8 +1580,15 @@ try {
   await settingsPage.reload();
   await settingsButton.click();
   assert.equal(await configuredWidget.count(), 0, "the master switch also survives reload");
+  assert.equal(await widgetSettings.getByRole("switch").count(), 1);
+  assert.equal((await widgetGroups.boundingBox()).height, 0);
+  await master.press("Space");
   assert.equal(await clockToggle.isChecked(), true);
   assert.equal(await calendarToggle.isChecked(), false);
+  assert.equal(await sunday.count(), 0, "a disabled widget still has its details collapsed after restoring the group");
+  await calendarToggle.press("Space");
+  assert.equal(await sunday.isChecked(), true, "reopening restores the saved first day of the week");
+  assert.equal(await issueMonth.isChecked(), true, "reopening restores the saved initial month");
   await preferences.context.close();
 
   const narrowSettings = await controlledPage(browser, {
@@ -1571,6 +1614,18 @@ try {
   await narrowSeconds.press("Space");
   assert.equal(await narrowSeconds.isChecked(), true, "the switch still responds with reduced motion");
   await narrowWidgetSettings.screenshot({ path: resolve(output, "390-widget-settings.png"), animations: "disabled" });
+  const narrowCalendar = narrowWidgetSettings.getByRole("switch", { name: "期号日历" });
+  const narrowCalendarDetails = narrowWidgetSettings.locator(".widget-settings-collapse").last();
+  assert.equal(await narrowCalendarDetails.evaluate((node) => getComputedStyle(node).transitionDuration), "0s", "reduced motion skips the collapse animation");
+  await narrowCalendar.press("Space");
+  assert.equal((await narrowCalendarDetails.boundingBox()).height, 0);
+  await narrowWidgetSettings.screenshot({ path: resolve(output, "390-widget-settings-calendar-collapsed.png"), animations: "disabled" });
+  const narrowMaster = narrowWidgetSettings.getByRole("switch", { name: "启用小组件浮窗" });
+  const narrowGroups = narrowWidgetSettings.locator(".widget-settings-collapse").first();
+  assert.equal(await narrowGroups.evaluate((node) => getComputedStyle(node).transitionDuration), "0s", "reduced motion also skips the master collapse animation");
+  await narrowMaster.press("Space");
+  assert.equal((await narrowGroups.boundingBox()).height, 0);
+  await narrowWidgetSettings.screenshot({ path: resolve(output, "390-widget-settings-master-off.png"), animations: "disabled" });
   assert.equal(await narrowSettings.page.evaluate(() => document.documentElement.scrollWidth), 390, "settings fit a narrow viewport");
   await narrowSettings.context.close();
 

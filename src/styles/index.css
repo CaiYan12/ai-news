@@ -432,28 +432,42 @@ body > .menu-pop button:active {
   }
 }
 
-/* ---- 筛选面板折叠（移动端）----
+/* ---- 筛选面板（移动端）和小组件详细设置的折叠 ----
    折叠是高度动画唯一被容忍的形态；grid fr 过渡（0fr→1fr）是无需 JS 量高的实现。
    内层 overflow/min-height 是 0fr 可收缩的前提 */
-.filter-collapse {
+:is(.filter-collapse, .widget-settings-collapse) {
   display: grid;
   grid-template-rows: 0fr;
   transition: grid-template-rows 200ms var(--ease-out);
 }
 
-.filter-collapse[data-open="true"] {
+:is(.filter-collapse, .widget-settings-collapse)[data-open="true"] {
   grid-template-rows: 1fr;
 }
 
-.filter-collapse-inner {
+.filter-collapse-inner,
+.widget-settings-collapse > div {
   min-height: 0;
   overflow: hidden;
   opacity: 0;
   transition: opacity 200ms var(--ease-out);
 }
 
-.filter-collapse[data-open="true"] .filter-collapse-inner {
+.filter-collapse[data-open="true"] .filter-collapse-inner,
+.widget-settings-collapse[data-open="true"] > div {
   opacity: 1;
+}
+
+.widget-settings-collapse > div {
+  overflow: clip;
+  overflow-clip-margin: 4px; /* 留出详细选项的键盘焦点描边 */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-settings-collapse,
+  .widget-settings-collapse > div {
+    transition: none;
+  }
 }
 
 /* 桌面常开：无折叠也无过渡（置于 data-open 规则之后，窄屏状态失效） */
