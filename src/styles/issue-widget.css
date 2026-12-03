@@ -21,8 +21,8 @@
   align-items: flex-end;
 }
 
-/* 展开态：卡片底、细边框和轻阴影与内容缩放控件同源，由组件上的 bg-card /
-   border-border / shadow-sm 提供，这里只补浮窗自己的尺寸与排版。
+/* 展开态：卡片底、细边框和默认轻阴影与内容缩放控件同源，由组件上的 bg-card /
+   border-border / shadow-sm 提供。
    开合从右上角放大/淡出，卡片与三点胶囊共用这一个锚点。 */
 .issue-widget-frame {
   width: var(--issue-widget-width);
@@ -34,7 +34,40 @@
   transition:
     opacity 160ms var(--ease-out),
     transform 160ms var(--ease-out),
+    box-shadow var(--issue-widget-shadow-motion, 0s),
     visibility 0s;
+}
+
+@media (hover: hover) {
+  .issue-widget,
+  .zoom-widget,
+  .backtop {
+    --issue-widget-shadow-motion: 100ms ease-in-out;
+  }
+
+  .zoom-widget {
+    transition: box-shadow var(--issue-widget-shadow-motion);
+  }
+
+  /* 浮动按钮沿用阅读页的按钮反馈，阴影与浮窗共用过渡。 */
+  #root button:is(.issue-widget-capsule, .backtop) {
+    transition:
+      color 160ms var(--ease-out),
+      background-color 160ms var(--ease-out),
+      border-color 160ms var(--ease-out),
+      outline-color 160ms var(--ease-out),
+      box-shadow var(--issue-widget-shadow-motion),
+      opacity 160ms var(--ease-out),
+      transform 160ms var(--ease-out);
+  }
+
+  .issue-widget-frame:hover,
+  .issue-widget-capsule:hover,
+  .zoom-widget:hover,
+  .backtop:hover {
+    /* 沿用 shadow-sm 的阴影层，进出时都在同一层上插值。 */
+    --tw-shadow: var(--issue-widget-hover-shadow, 0 3px 8px -1px rgb(0 0 0 / 0.13));
+  }
 }
 
 /* 收起态只是隐藏：日历保持挂载，重新展开仍停在最近浏览的月份。
@@ -47,7 +80,7 @@
   transform: scale(0.96);
   visibility: hidden;
   /* 收起时保留淡出，展开时立即恢复可见以接收键盘焦点。 */
-  transition-delay: 0s, 0s, 160ms;
+  transition-delay: 0s, 0s, 0s, 160ms;
   pointer-events: none;
 }
 

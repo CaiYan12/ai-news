@@ -542,7 +542,9 @@ try {
   assert.equal(page.url().includes("#/issue/"), true);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the fixed widget adds no horizontal overflow");
 
-  // Windows Light 外框复用内容缩放控件的卡片底、细边框和轻阴影
+  // Windows Light 外框平时复用缩放控件的轻阴影，悬停时单独加深。
+  await page.mouse.move(0, 0);
+  await settle(page);
   const frameStyle = await page.locator("[data-issue-widget-frame]").evaluate((node) => {
     const style = getComputedStyle(node);
     return { background: style.backgroundColor, border: style.borderTopColor, width: style.borderTopWidth, shadow: style.boxShadow, radius: style.borderTopLeftRadius };
@@ -560,13 +562,32 @@ try {
   assert.equal(zoomStyle.background, frameStyle.background);
   assert.equal(zoomStyle.border, frameStyle.border);
   assert.equal(zoomStyle.width, frameStyle.width);
-  const capsuleShadow = await page.locator("[data-issue-widget-capsule]").count().then(async (count) => {
-    if (count === 0) await page.locator("[data-widget-collapse]").click();
-    const shadow = await page.locator("[data-issue-widget-capsule]").evaluate((node) => getComputedStyle(node).boxShadow);
-    await page.locator("[data-issue-widget-capsule]").click();
-    return shadow;
-  });
-  assert.equal(capsuleShadow, frameStyle.shadow, "the three-dot capsule shares the frame's shadow");
+  await card.hover();
+  await settle(page);
+  const hoveredShadow = await card.evaluate((node) => getComputedStyle(node).boxShadow);
+  assert.notEqual(hoveredShadow, frameStyle.shadow, "hover lifts the reading widget with a stronger shadow");
+  await page.mouse.move(0, 0);
+  await settle(page);
+  assert.equal(await card.evaluate((node) => getComputedStyle(node).boxShadow), frameStyle.shadow, "leaving the widget restores its light shadow");
+  await zoomWidget.hover();
+  await settle(page);
+  assert.equal(await zoomWidget.evaluate((node) => getComputedStyle(node).boxShadow), hoveredShadow, "the zoom control lifts with the same hover shadow as the frame");
+  await page.mouse.move(0, 0);
+  await settle(page);
+  assert.equal(await zoomWidget.evaluate((node) => getComputedStyle(node).boxShadow), zoomStyle.shadow, "leaving the zoom control restores its light shadow");
+  await page.locator("[data-widget-collapse]").click();
+  const capsuleButton = page.locator("[data-issue-widget-capsule]");
+  const readCapsuleShadow = () => capsuleButton.evaluate((node) => getComputedStyle(node).boxShadow);
+  await page.mouse.move(0, 0);
+  await settle(page);
+  assert.equal(await readCapsuleShadow(), frameStyle.shadow, "the three-dot capsule shares the frame's light shadow");
+  await capsuleButton.hover();
+  await settle(page);
+  assert.equal(await readCapsuleShadow(), hoveredShadow, "the three-dot capsule lifts with the same hover shadow as the frame");
+  await page.mouse.move(0, 0);
+  await settle(page);
+  assert.equal(await readCapsuleShadow(), frameStyle.shadow, "leaving the three-dot capsule restores its light shadow");
+  await capsuleButton.click();
   await page.screenshot({ path: resolve(output, "1280-light-reader.png"), fullPage: false, animations: "disabled" });
 
   // 悬停缩放组件时，滚轮按一档改变正文倍率。正文缩放不影响浮窗自身尺寸。

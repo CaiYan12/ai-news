@@ -28,7 +28,7 @@ export function BackToTop(): JSX.Element | null {
 		<button
 			title="返回顶部"
 			onClick={scrollTop}
-			className="backtop fixed bottom-[4.5rem] right-6 z-40 rounded-full border border-border bg-accent p-3 text-on-accent shadow-lg transition-colors hover:bg-accent-hover"
+			className="backtop fixed bottom-[4.5rem] right-6 z-40 rounded-full border border-border bg-accent p-3 text-on-accent shadow-sm transition-colors hover:bg-accent-hover"
 		>
 			<ArrowUp size={18} />
 		</button>

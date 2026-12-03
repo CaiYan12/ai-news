@@ -39,7 +39,7 @@ export function ZoomWidget(): JSX.Element {
 			ref={widgetRef}
 			role="group"
 			aria-label="内容缩放"
-			className="fixed bottom-6 right-6 z-30 flex items-center gap-0.5 rounded-full border border-border bg-card px-2 py-1 shadow-sm"
+			className="zoom-widget fixed bottom-6 right-6 z-30 flex items-center gap-0.5 rounded-full border border-border bg-card px-2 py-1 shadow-sm"
 		>
 			<button
 				type="button"
