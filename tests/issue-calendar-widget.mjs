@@ -102,7 +102,7 @@ const widgetBox = async (page, selector) => {
 };
 
 /** 排版对齐：年月标题居中、左右箭头与标题同轴、星期与日期列对齐，
- *  三点与收起图标在按钮里居中，卡片与三点胶囊共用的右上角锚点，以及开合动效的时长与曲线。 */
+ *  收起图标在按钮里居中，卡片与胶囊共用的右上角锚点，以及开合动效的时长与曲线。 */
 const widgetLayout = (page) => page.evaluate(() => {
   const centre = (element) => { const box = element.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; };
   const edges = (element) => { const box = element.getBoundingClientRect(); return { left: box.left, right: box.right }; };
@@ -136,7 +136,6 @@ const widgetLayout = (page) => page.evaluate(() => {
     arrowGaps: [titleEdges.left - prevEdges.right, nextEdges.left - titleEdges.right],
     columnOffsets: [box("2026-09-01").x - weekdays[1], box("2026-09-06").x - weekdays[6]],
     collapseIcon: offset(document.querySelector("[data-widget-collapse] svg"), document.querySelector("[data-widget-collapse]")),
-    capsuleIcon: offset(capsule?.querySelector("svg"), capsule),
     cardAnchor: { x: cardRect.right, y: cardRect.top },
     capsuleAnchor: capsuleRect ? { x: capsuleRect.right, y: capsuleRect.top } : null,
     motion: {
@@ -155,6 +154,19 @@ const assertCentred = (layout, where) => {
   assert.ok(layout.arrowGaps.every((gap) => gap > 0) && Math.abs(layout.arrowGaps[0] - layout.arrowGaps[1]) <= 1, `the arrows keep equal space around the title ${where}: ${layout.arrowGaps}`);
   assert.ok(layout.columnOffsets.every((offset) => Math.abs(offset) <= 1), `weekday labels line up with the date columns ${where}: ${layout.columnOffsets}`);
   assert.ok(layout.collapseIcon && Math.abs(layout.collapseIcon.x) <= 1 && Math.abs(layout.collapseIcon.y) <= 1, `the collapse icon is centred in its button ${where}: ${JSON.stringify(layout.collapseIcon)}`);
+};
+
+const assertCapsuleLayout = async (page, where) => {
+  const { button, clock, icon } = await page.locator("[data-issue-widget-capsule]").evaluate((node) => ({
+    button: node.getBoundingClientRect().toJSON(),
+    clock: node.querySelector("time").getBoundingClientRect().toJSON(),
+    icon: node.querySelector("svg").getBoundingClientRect().toJSON(),
+  }));
+  const centreY = (box) => box.top + box.height / 2;
+  assert.ok(clock.right < icon.left, `the mini clock sits before the ellipsis ${where}`);
+  assert.ok(Math.abs(centreY(clock) - centreY(button)) <= 1, `the mini clock is vertically centred ${where}`);
+  assert.ok(Math.abs(centreY(icon) - centreY(button)) <= 1, `the ellipsis is vertically centred ${where}`);
+  assert.ok(Math.abs(clock.left - button.left - (button.right - icon.right)) <= 1, `the capsule has even padding ${where}`);
 };
 
 /** 对照隐藏文字前后的截图。文字盒无法检测期号日历的字形中心或时钟的基线偏移。 */
@@ -503,9 +515,7 @@ try {
   const capsule = await widgetBox(page, "[data-issue-widget-capsule]");
   assert.equal(capsule.right, scrolled.right, "the capsule keeps the same right anchor");
   assert.equal(capsule.top, scrolled.top, "the capsule keeps the same top anchor");
-  const capsuleIcon = await page.locator("[data-issue-widget-capsule] svg").boundingBox();
-  const capsuleBox = await page.locator("[data-issue-widget-capsule]").boundingBox();
-  assert.ok(Math.abs(capsuleBox.x + capsuleBox.width / 2 - (capsuleIcon.x + capsuleIcon.width / 2)) <= 1, "the three-dot icon is centred in the capsule");
+  await assertCapsuleLayout(page, "on desktop");
   await page.locator("[data-issue-widget-capsule]").click();
   await card.waitFor();
   assert.equal(await page.locator("[data-calendar-title]").innerText(), "2026年9月", "re-opening keeps the browsed month");
@@ -762,8 +772,8 @@ try {
   await favorite.click();
   assert.equal(await favorite.getAttribute("aria-pressed"), "false", "the reading toolbar keeps its own state");
 
-  // 点三点：从右上角临时展开，可覆盖部分正文
-  await narrowPage.locator("[data-issue-widget-capsule]").click();
+  // 点迷你时间也能从右上角临时展开，可覆盖部分正文
+  await narrowPage.locator("[data-issue-widget-capsule] time").click();
   await narrowFrame.waitFor();
   assert.equal(await narrowFrame.getByRole("region", { name: "时间" }).isVisible(), true, "the clock opens with the calendar");
   const quietLight = await narrowFrame.locator(".issue-clock-dot").evaluate((node) => {
@@ -826,7 +836,7 @@ try {
   assert.ok(narrowCapsuleLayout.capsuleAnchor, "the three-dot capsule is present after collapsing");
   assert.equal(Math.round(narrowCapsuleLayout.capsuleAnchor.x), Math.round(narrowLayout.cardAnchor.x), "the capsule keeps the card's right anchor at 390px");
   assert.equal(Math.round(narrowCapsuleLayout.capsuleAnchor.y), Math.round(narrowLayout.cardAnchor.y), "the capsule keeps the card's top anchor at 390px");
-  assert.ok(narrowCapsuleLayout.capsuleIcon && Math.abs(narrowCapsuleLayout.capsuleIcon.x) <= 1 && Math.abs(narrowCapsuleLayout.capsuleIcon.y) <= 1, `the three-dot icon is centred in the capsule at 390px: ${JSON.stringify(narrowCapsuleLayout.capsuleIcon)}`);
+  await assertCapsuleLayout(narrowPage, "at 390px");
   await narrow.context.close();
 
   // ---- 宽屏减少动态效果：开合瞬时完成，正文与浮窗都不跳动 ----
@@ -920,7 +930,7 @@ try {
   await prefPage.locator("[data-widget-collapse]").click();
   await prefFrame.waitFor({ state: "hidden" });
   const zoomedCapsule = await widgetLayout(prefPage);
-  assert.ok(zoomedCapsule.capsuleIcon && Math.abs(zoomedCapsule.capsuleIcon.x) <= 1 && Math.abs(zoomedCapsule.capsuleIcon.y) <= 1, `the three-dot icon is centred in the capsule after zooming the body: ${JSON.stringify(zoomedCapsule.capsuleIcon)}`);
+  await assertCapsuleLayout(prefPage, "after zooming the body");
   assert.ok(zoomedCapsule.capsuleAnchor, "the three-dot capsule is present after zooming the body");
   assert.equal(Math.round(zoomedCapsule.capsuleAnchor.x), Math.round(zoomedLayout.cardAnchor.x), "the capsule keeps the card's right anchor after zooming the body");
   assert.equal(Math.round(zoomedCapsule.capsuleAnchor.y), Math.round(zoomedLayout.cardAnchor.y), "the capsule keeps the card's top anchor after zooming the body");
@@ -1289,7 +1299,8 @@ try {
 
   await daylightPage.getByRole("button", { name: "收起阅读小组件" }).press("Enter");
   await daylightPage.clock.runFor(3000);
-  assert.match(await daylightTime.textContent(), /03:00:00 AM/, "the collapsed clock stops refreshing");
+  assert.match(await daylightTime.textContent(), /03:00:00 AM/, "the hidden full clock pauses");
+  assert.equal(await daylightPage.locator("[data-issue-widget-capsule] time").textContent(), "03:00 AM", "the mini clock uses the local hours and minutes");
   await daylightPage.getByRole("button", { name: "展开阅读小组件" }).press("Enter");
   assert.match(await daylightTime.textContent(), /03:00:03 AM/, "the reopened clock immediately shows current time");
 
@@ -1305,6 +1316,15 @@ try {
     document.dispatchEvent(new Event("visibilitychange"));
   });
   assert.match(await daylightTime.textContent(), /03:00:07 AM/, "the foreground clock resumes at current time");
+
+  await daylightPage.getByRole("button", { name: "收起阅读小组件" }).press("Enter");
+  const mini = daylightPage.locator("[data-issue-widget-capsule] time");
+  const miniWidth = (await mini.boundingBox()).width;
+  await daylightPage.clock.runFor(52_000);
+  assert.equal(await mini.textContent(), "03:00 AM", "the mini clock stays on the current minute");
+  await daylightPage.clock.runFor(1_000);
+  assert.equal(await mini.textContent(), "03:01 AM", "the mini clock updates on the minute boundary");
+  assert.equal((await mini.boundingBox()).width, miniWidth, "the mini clock width stays stable as digits change");
   await daylight.context.close();
 
   assert.deepEqual(pageErrors, [], "the reading pages report no errors");

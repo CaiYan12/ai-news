@@ -9,7 +9,7 @@ import { Footer } from "./components/Footer";
 import { BackToTop } from "./components/BackToTop";
 import { ZoomWidget } from "./components/ZoomWidget";
 import { IssueWidget } from "./components/IssueWidget";
-import { IssueClock, IssueClockHeader, useIssueClock } from "./components/IssueClock";
+import { IssueClock, IssueClockHeader, IssueClockMini, useIssueClock } from "./components/IssueClock";
 import { IssueCalendar } from "./components/IssueCalendar";
 import { Toast } from "./components/Toast";
 import { useReadingPosition } from "./lib/useReadingPosition";
@@ -23,7 +23,7 @@ function ReadingWidgets({
 	collapseControl: ReactNode;
 	children: ReactNode;
 }): JSX.Element {
-	const reading = useIssueClock(expanded);
+	const reading = useIssueClock(expanded ? "expanded" : "paused");
 	return (
 		<>
 			<div className="issue-widget-chrome">
@@ -79,7 +79,7 @@ export default function App(): JSX.Element {
 					<Footer />
 					<BackToTop />
 					<ZoomWidget />
-					<IssueWidget label="阅读小组件" readingGuid={article.guid}>
+					<IssueWidget label="阅读小组件" readingGuid={article.guid} capsuleContent={<IssueClockMini />}>
 						{(expanded, collapseControl) => (
 							<ReadingWidgets expanded={expanded} collapseControl={collapseControl}>
 								<IssueCalendar article={article} />

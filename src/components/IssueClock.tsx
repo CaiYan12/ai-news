@@ -31,19 +31,20 @@ function localTime(now: Date) {
 	};
 }
 
-export function useIssueClock(expanded: boolean) {
+export function useIssueClock(mode: "expanded" | "mini" | "paused") {
 	const [now, setNow] = useState(Date.now);
 
 	useLayoutEffect(() => {
-		if (!expanded) return;
+		if (mode === "paused") return;
+		const interval = mode === "mini" ? 60_000 : 1_000;
 		let timer: number | undefined;
 		const update = (): void => {
 			window.clearTimeout(timer);
 			if (document.visibilityState !== "visible") return;
 			const current = Date.now();
 			setNow(current);
-			// 每次按真实时间对下一整秒，标签页恢复后也不会补跑旧的秒数。
-			timer = window.setTimeout(update, 1000 - (current % 1000));
+			// 展开时对齐整秒，迷你模式对齐整分钟，恢复可见时直接读取当前时间。
+			timer = window.setTimeout(update, interval - (current % interval));
 		};
 		update();
 		document.addEventListener("visibilitychange", update);
@@ -53,13 +54,22 @@ export function useIssueClock(expanded: boolean) {
 			document.removeEventListener("visibilitychange", update);
 			window.removeEventListener("pageshow", update);
 		};
-	}, [expanded]);
+	}, [mode]);
 
 	const instant = new Date(now);
 	return { ...localTime(instant), dateTime: instant.toISOString() };
 }
 
 type ClockReading = ReturnType<typeof useIssueClock>;
+
+export function IssueClockMini(): JSX.Element {
+	const { hours, minutes, period, dateTime } = useIssueClock("mini");
+	return (
+		<time className="issue-clock-mini" dateTime={dateTime}>
+			{hours}:{minutes}<span className="sr-only"> {period}</span>
+		</time>
+	);
+}
 
 export function IssueClockHeader({ region, offset }: Pick<ClockReading, "region" | "offset">): JSX.Element {
 	return (

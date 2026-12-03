@@ -135,11 +135,13 @@
 
 /* 收起态：同一右上角锚点上的三点胶囊，点整个胶囊展开 */
 .issue-widget-capsule {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 26px;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-inline-size: 40px;
+  block-size: 26px;
+  padding-inline: 10px;
   line-height: 1;
   color: var(--t-text-secondary);
 }
