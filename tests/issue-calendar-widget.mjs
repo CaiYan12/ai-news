@@ -259,8 +259,11 @@ const controlledPage = async (browserInstance, {
   return { context, page };
 };
 
-const browser = await chromium.launch();
+const channel = process.env.AI_NEWS_CALENDAR_CHROME === "1" ? "chrome" : undefined;
+let browser;
 try {
+  browser = await chromium.launch({ channel });
+  console.log(`Calendar widget browser: ${channel ?? "chromium"} ${browser.version()}`);
   assert.equal((await fetch(new URL("missing-test-asset.png", url))).status, 404);
   // ---- 桌面：Windows Light，今天 2026-09-02（Asia/Shanghai）----
   const desktop = await controlledPage(browser, { now: "2026-09-02T04:00:00Z" });
@@ -1118,12 +1121,17 @@ try {
   });
   await optical.page.locator("[data-issue-widget-frame]").waitFor();
   await optical.page.evaluate(() => document.fonts.ready);
+  await optical.page.locator("[data-issue-widget-frame]").screenshot({
+    path: resolve(output, "1280-claude-design-dpr-1.75.png"),
+    animations: "disabled",
+    scale: "device",
+  });
   await assertDateInkCentred(optical.page);
   await optical.context.close();
 
   assert.deepEqual(pageErrors, [], "the reading pages report no errors");
   console.log(`PASS calendar widget, date states and device-month rollover, responsive layout and keyboard focus, issue navigation and per-entry scroll restoration; evidence: ${output}`);
 } finally {
-  await browser.close();
+  await browser?.close();
   await new Promise((next) => server.close(next));
 }

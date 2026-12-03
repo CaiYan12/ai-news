@@ -14,6 +14,22 @@ Run `pnpm install --frozen-lockfile`, `pnpm check`, and `pnpm build` first. `pnp
 
 `pnpm test:calendar-widget` loads the production reading page in Chromium with a controlled feed, a fixed clock and `Asia/Shanghai`. It checks the floating widget below the double sticky header, the default open/collapsed decision from the right gutter, the same top-right anchor for the card and the three-dot capsule, the device-month calendar, weekday columns, padded weeks, every date-cell state and its computed colours, issue switching from the article top, and the generic appearance in both colour schemes and with a customised Juya style. The T2 month-browsing checks page forward and back one arrow click at a time and verify that an empty middle month still renders its full grid with both arrows, that the first and last months disable the matching arrow, that the title is not clickable, and that the arrows share the title's row. They also verify that paging keeps the article scroll position and the card's top-right anchor even when a six-week month changes the card height, that the browsed month survives collapsing the card and switching issues from the calendar, and that a new reading from the subscription page or a reload returns to the device month. With controlled clocks and `Asia/Shanghai` / `America/Los_Angeles`, the same test covers a device date still in the previous month, an issue dated tomorrow locally being opened, and a device month later than every collected issue. The widget test also verifies the frame reuses the zoom control's card, border and shadow, and that the widget keeps its own size when the body is zoomed. The T3 checks cover a 390px page and a zoomed body: the three-dot entry by default, the reading toolbar and body staying operable, no horizontal overflow, and the temporary expansion collapsed by the collapse button, by a click outside the card and by a successful issue switch. They verify the saved wide preference across issue switches and a real reload, that zooming or narrowing the window never rewrites it, and that returning to a wide window restores it. Open and close share one top-right anchor and the reader's 160ms `--ease-out` rhythm; with reduced motion the global rule turns the transition off, the card no longer scales, and the body neither scrolls nor moves. The same checks cover the icon, month-title, weekday and date-digit centring at 1280px, 390px and after zooming the body. The T4 checks read into the middle of an issue, switch to another month's issue from the calendar and verify the new issue starts at the top, then use browser Back to return to the previous issue at the position the reader left, with the browsed month, the date states and browser Forward intact; the frames sampled across that Back must never show another body position or a collapsed card. They step Back one issue at a time after more than two calendar switches, re-open an issue already in the history and confirm each visit keeps its own position, confirm that selecting the issue being read keeps the body and its position and that the next browser Back still follows the real reading records, and that the reading toolbar's Back returns straight to the subscription page, after which a new reading starts at the device month. A reduced-motion context repeats the cross-issue Back and checks the restored position, the still-open card and the reader column. Screenshots land in `test-results/issue-calendar/`.
 
+## Calendar visual acceptance on Windows
+
+For changes to calendar typography or icon alignment, build the checkout under review and run the suite with installed Chrome before signing off. The test uses a separate, headless browser context with a controlled feed.
+
+```powershell
+$env:AI_NEWS_CALENDAR_CHROME = '1'
+$env:AI_NEWS_EVIDENCE = 'test-results/issue-calendar-chrome'
+try {
+  pnpm test:calendar-widget
+} finally {
+  Remove-Item Env:AI_NEWS_CALENDAR_CHROME, Env:AI_NEWS_EVIDENCE
+}
+```
+
+Inspect `1280-claude-design-dpr-1.75.png` for the filled and outlined date styles. This fixture uses Claude Design and an emulated device pixel ratio of 1.75. The pixel assertion measures visible digits against the centres of their cells. For a reported alignment issue, capture baseline and updated screenshots at the same theme, viewport, browser zoom and device pixel ratio as the report. Check visible digit and icon alignment and keep those screenshots with the browser version and tested commit.
+
 ## Theme visual regression
 
 Start with the theme, color scheme and viewport that reproduce the filter bar issue. After building, select cases with `AI_NEWS_CASE`. Separate multiple case IDs with commas.
@@ -26,7 +42,7 @@ Remove-Item Env:AI_NEWS_CASE
 
 Compare the pixels in the filter bar's top padding with `.juya-scene` visible and hidden to detect a backdrop painting over the bar. Compare the bottom of the bar with the top of `.juya-root` to detect an external gap below the divider. The visual test checks both.
 
-Pages CI runs [the cases selected in the workflow](../.github/workflows/pages.yml). For changes to theme layouts or backgrounds, run the full `pnpm test:visual` suite locally.
+[Pages CI](../.github/workflows/pages.yml) runs the journey, feed, reading-history and calendar-widget checks. Run the full `pnpm test:visual` suite locally for changes to theme layouts or backgrounds.
 
 ## Historical comparison
 
